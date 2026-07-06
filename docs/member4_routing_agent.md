@@ -222,7 +222,9 @@ def compute_true_cost(
 ### `agent/routing/agent_loop.py`
 
 ```python
+import json
 import networkx as nx
+from pathlib import Path
 from typing import List, Tuple, Optional
 from agent.schemas import LinkEvaluation, AgentOutput, LiveLinkState
 from agent.routing.baseline import build_physics_graph, get_all_simple_paths, _load_config
@@ -230,19 +232,33 @@ from agent.routing.true_cost import make_link_id, compute_true_cost
 from agent.data.api_client import get_link_state, is_link_available
 from agent.models import congestion_model, trust_model, targeting_model
 
-# Historical drift per link — precomputed by Member 2 ETL
-# Member 4 imports this dict from Member 2's module at runtime
-from agent.data.features import get_historical_drift_map
+# Load Member 3's precomputed lookup maps (JSON files — no Member 2 import needed)
+_SAVED = Path(__file__).resolve().parent.parent / "models" / "saved"
 
-# Load models once at import time
+_drift_map: dict = {}
+_rolling_share_map: dict = {}
+
+def _load_lookup_maps() -> None:
+    """Load drift and rolling share maps from Member 3's saved JSON files."""
+    global _drift_map, _rolling_share_map
+    drift_path   = _SAVED / "drift_map.json"
+    rolling_path = _SAVED / "rolling_share.json"
+    if drift_path.exists():
+        with open(drift_path) as f:
+            _drift_map = json.load(f)
+    else:
+        print("[agent_loop] WARNING: drift_map.json not found — using zeros (run trainer.py)")
+    if rolling_path.exists():
+        with open(rolling_path) as f:
+            _rolling_share_map = json.load(f)
+    else:
+        print("[agent_loop] WARNING: rolling_share.json not found — using zeros (run trainer.py)")
+
+# Load models and maps once at import time
 _cong_model   = congestion_model.load_model()
 _trust_model  = trust_model.load_model()
 _target_model = targeting_model.load_model()
-
-# Precompute rolling share map from last known state
-from agent.data.features import get_rolling_share_map
-_rolling_share_map = get_rolling_share_map()
-_drift_map = get_historical_drift_map()
+_load_lookup_maps()
 
 def _get_physics_latency(G: nx.Graph, a: str, b: str) -> float:
     """Get Phase 1 physics edge weight between two adjacent nodes."""
@@ -497,29 +513,57 @@ This is fully deterministic — no retries, no timeouts, no packet loss.
 
 ---
 
-## Integration Test (using mocks before other members are ready)
+## Mock Mode — Day 1 Development (before Member 2 & 3 are ready)
+
+Member 4 can run and test the full agent loop immediately using mocks. Create `agent/routing/test_agent_standalone.py`:
 
 ```python
 # agent/routing/test_agent_standalone.py
-from unittest.mock import patch
-from agent.routing.agent_loop import evaluate_path
+"""
+Standalone agent test — mocks all external dependencies.
+Run this on Day 1 without needing Member 2 or Member 3's code.
+"""
+from unittest.mock import patch, MagicMock
+from agent.schemas import LiveLinkState
 
-# Mock the live API to return ok state for all links
-mock_state = {
-    "Aegis-Elysium": type("L", (), {
-        "status": "ok",
-        "self_reported_latency_ms": 42.0,
-        "load_ratio": 0.5,
-        "current_load": 100.0,
-        "traffic_share": 0.08,
-    })()
-    # Add other links as needed
-}
+# Mock live API state — all links healthy
+def _mock_link_state(link_id: str):
+    return LiveLinkState(
+        link_id=link_id,
+        planet_a=link_id.split("-")[0],
+        planet_b=link_id.split("-")[1],
+        capacity_units=150,
+        current_load=75.0,
+        load_ratio=0.5,
+        self_reported_latency_ms=42.0,
+        traffic_share=0.083,
+        status="ok",
+    )
 
-with patch("agent.routing.agent_loop.get_link_state", lambda lid: mock_state.get(lid)):
+# Mock ML model objects that return fixed scores
+class _MockModel:
+    def predict(self, X): return [5.0]            # 5ms congestion
+    def predict_proba(self, X): return [[0.7, 0.3]] # 30% jam risk
+
+with (
+    patch("agent.routing.agent_loop._cong_model",   _MockModel()),
+    patch("agent.routing.agent_loop._trust_model",  _MockModel()),
+    patch("agent.routing.agent_loop._target_model", _MockModel()),
+    patch("agent.routing.agent_loop._drift_map",    {"Aegis-Elysium": 2.0, "Caelum-Elysium": 1.5}),
+    patch("agent.routing.agent_loop._rolling_share_map", {"Aegis-Elysium": 0.08, "Caelum-Elysium": 0.06}),
+    patch("agent.routing.agent_loop.get_link_state", _mock_link_state),
+):
+    from agent.routing.agent_loop import evaluate_path
     result = evaluate_path("Aegis", "Caelum", "TEST")
     print(result.model_dump_json(indent=2))
 ```
+
+```bash
+# Run from binaryminds/ root:
+python -m agent.routing.test_agent_standalone
+```
+
+This should print a valid JSON output without any `.pkl` file or live API.
 
 ---
 

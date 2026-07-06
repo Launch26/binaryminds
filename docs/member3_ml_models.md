@@ -8,7 +8,9 @@
 
 You design, train, evaluate, and serialize the **three predictive sub-models** that power the Co-Pilot Agent's threat assessment. Your models run inside a tight per-link loop at inference time — accuracy and speed are both critical.
 
-You consume feature arrays delivered by Member 2 and produce `.pkl` model files that Member 4 loads at runtime.
+You read the three CSV files directly from `challenge/` and produce `.pkl` model files **plus two JSON lookup tables** that Member 4 loads at runtime. You do not depend on Member 2's code to do this — you have your own CSV loading layer.
+
+> **Independence**: Member 3 can begin work on Day 1 with only the CSV files and the `challenge/universe-config.json`. No other member's code is required.
 
 ---
 
@@ -19,10 +21,12 @@ You consume feature arrays delivered by Member 2 and produce `.pkl` model files 
 | `agent/models/congestion_model.py` | Congestion penalty predictor — train + inference |
 | `agent/models/trust_model.py` | Trust scorer — train + inference |
 | `agent/models/targeting_model.py` | Targeting risk tracker — train + inference |
-| `agent/models/trainer.py` | Unified training entry point — runs all three |
+| `agent/models/trainer.py` | Unified training entry point — runs all three + saves maps |
 | `agent/models/saved/congestion.pkl` | Serialized congestion model |
 | `agent/models/saved/trust.pkl` | Serialized trust model |
 | `agent/models/saved/targeting.pkl` | Serialized targeting risk model |
+| `agent/models/saved/drift_map.json` | Per-link mean latency drift — consumed by Member 4 at runtime |
+| `agent/models/saved/rolling_share.json` | Per-link rolling traffic share mean — consumed by Member 4 at runtime |
 
 ---
 
@@ -34,7 +38,7 @@ You consume feature arrays delivered by Member 2 and produce `.pkl` model files 
 | **XGBoost** | `>=2.0` | Fast gradient boosting on tabular data — microsecond inference |
 | **Joblib** | stdlib with scikit | Save and load `.pkl` files efficiently |
 | **NumPy** | `>=1.24` | Numerical operations |
-| **Pandas** | `>=2.0` | Receive feature DataFrames from Member 2 |
+| **Pandas** | `>=2.0` | Direct CSV loading and feature engineering |
 | **Jupyter** (optional) | Any | Exploratory training and visualization |
 
 ---
@@ -56,6 +60,67 @@ mkdir -p models/saved
 > All three models are called **inside the agent loop, once per link, per routing request**.  
 > Each inference call must complete in **< 1 millisecond**.  
 > Do **NOT** use neural networks, TensorFlow, or PyTorch here. XGBoost and Scikit-Learn regressors are the correct tools — they load from disk in milliseconds and infer in microseconds.
+
+---
+
+## Direct CSV Loading (No Member 2 dependency)
+
+Member 3 loads and engineers features from the CSVs independently. You may optionally call Member 2's polished ETL functions later, but your training pipeline must work without them.
+
+```python
+# agent/models/csv_loader.py
+import pandas as pd
+from agent import config
+
+def load_congestion_features():
+    """Load and prepare congestion training data directly from CSV."""
+    df = pd.read_csv(config.CSV_TRAFFIC)
+    df["is_saturated"] = df["status"] == "saturated"
+    df_clean = df[~df["is_saturated"]].dropna(subset=["observed_latency_ms"])
+    X = df_clean[["load_ratio", "load_units"]]
+    y = df_clean["observed_latency_ms"]
+    return X, y
+
+def load_trust_features():
+    """Load and prepare trust training data directly from CSV."""
+    df = pd.read_csv(config.CSV_TELEMETRY)
+    df["latency_drift"] = (df["self_reported_latency_ms"] - df["measured_latency_ms"]).abs()
+    max_drift = df["latency_drift"].quantile(0.99)
+    df["latency_drift_norm"] = (df["latency_drift"] / max_drift).clip(0, 1)
+    df["trust_label"] = 1.0 - df["latency_drift_norm"]
+    X = df[["latency_drift", "self_reported_latency_ms"]]
+    y = df["trust_label"]
+    return X, y
+
+def load_targeting_features():
+    """Load and prepare targeting risk training data directly from CSV."""
+    df = pd.read_csv(config.CSV_INCIDENTS)
+    df["jammed_flag"] = df["jammed_flag"].astype(int)
+    df = df.sort_values(["link_id", "tick"])
+    df["rolling_share"] = (
+        df.groupby("link_id")["traffic_share"]
+          .transform(lambda x: x.rolling(5, min_periods=1).mean())
+    )
+    X = df[["traffic_share", "rolling_share"]]
+    y = df["jammed_flag"]
+    return X, y
+
+def build_drift_map() -> dict:
+    """Per-link mean absolute latency drift — saved as drift_map.json for Member 4."""
+    df = pd.read_csv(config.CSV_TELEMETRY)
+    df["latency_drift"] = (df["self_reported_latency_ms"] - df["measured_latency_ms"]).abs()
+    return df.groupby("link_id")["latency_drift"].mean().to_dict()
+
+def build_rolling_share_map() -> dict:
+    """Per-link mean rolling traffic share — saved as rolling_share.json for Member 4."""
+    df = pd.read_csv(config.CSV_INCIDENTS)
+    df = df.sort_values(["link_id", "tick"])
+    df["rolling_share"] = (
+        df.groupby("link_id")["traffic_share"]
+          .transform(lambda x: x.rolling(5, min_periods=1).mean())
+    )
+    return df.groupby("link_id")["rolling_share"].mean().to_dict()
+```
 
 ---
 
@@ -312,34 +377,58 @@ def predict(model, traffic_share: float, rolling_share: float) -> float:
 ```python
 """
 Run this script once to train all three sub-models from the historical CSV data.
-Saves .pkl files to agent/models/saved/
+Saves .pkl files + drift_map.json + rolling_share.json to agent/models/saved/
+
+This script reads the CSVs directly — no dependency on Member 2's code.
 
 Usage:
-    python -m models.trainer
+    python -m agent.models.trainer
 """
-from agent.data.features import (
-    build_congestion_features,
-    build_trust_features,
-    build_targeting_features,
+import json
+from pathlib import Path
+from agent.models.csv_loader import (
+    load_congestion_features,
+    load_trust_features,
+    load_targeting_features,
+    build_drift_map,
+    build_rolling_share_map,
 )
 from agent.models import congestion_model, trust_model, targeting_model
 
+SAVED_DIR = Path(__file__).parent / "saved"
+
 def train_all() -> None:
+    SAVED_DIR.mkdir(parents=True, exist_ok=True)
+
     print("=" * 50)
     print("Training Congestion Predictor...")
-    X_c, y_c, _ = build_congestion_features()
+    X_c, y_c = load_congestion_features()
     congestion_model.train(X_c, y_c)
 
     print("\nTraining Trust Scorer...")
-    X_t, y_t = build_trust_features()
+    X_t, y_t = load_trust_features()
     trust_model.train(X_t, y_t)
 
     print("\nTraining Targeting Risk Tracker...")
-    X_r, y_r = build_targeting_features()
+    X_r, y_r = load_targeting_features()
     targeting_model.train(X_r, y_r)
 
+    print("\nBuilding runtime lookup maps...")
+    drift_map = build_drift_map()
+    rolling_map = build_rolling_share_map()
+
+    with open(SAVED_DIR / "drift_map.json", "w") as f:
+        json.dump(drift_map, f, indent=2)
+    print(f"  drift_map.json saved ({len(drift_map)} links)")
+
+    with open(SAVED_DIR / "rolling_share.json", "w") as f:
+        json.dump(rolling_map, f, indent=2)
+    print(f"  rolling_share.json saved ({len(rolling_map)} links)")
+
     print("\n" + "=" * 50)
-    print("All models trained and saved to agent/models/saved/")
+    print("All models and maps saved to agent/models/saved/")
+    print("  congestion.pkl, trust.pkl, targeting.pkl")
+    print("  drift_map.json, rolling_share.json")
 
 if __name__ == "__main__":
     train_all()

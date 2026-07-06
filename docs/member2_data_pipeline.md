@@ -6,23 +6,27 @@
 
 ## Responsibility
 
-You are the **data foundation** of the system. You have two distinct responsibilities:
+You have **two fully independent tasks** that can be worked on simultaneously:
 
-1. **Offline (training time)**: Process the three historical CSV datasets into clean feature vectors that Member 3 uses to train the ML sub-models.
-2. **Online (runtime)**: Run an async background worker that continuously polls the live Chimera API and delivers fresh link state to the agent loop.
+1. **Offline ETL Pipeline** — Process the three historical CSV datasets into clean, reusable feature engineering utilities. Member 3 can also read the CSVs directly without your code, but your polished ETL functions become the team's canonical data layer.
+2. **Live API Client** — Build and maintain the async background worker that polls the Chimera API and caches live network state for the agent loop.
 
-Without your feature engineering, the models cannot be trained accurately. Without your API client, the agent is blind to real-time network conditions.
+Neither task depends on the other. You can commit the API client before touching the ETL, or vice versa.
+
+> **Independence**: Member 2 can begin work on Day 1 with only the CSV files (already in `challenge/`) and the Chimera API. No other member's code is required at any point.
 
 ---
 
 ## Deliverables
 
-| File | Purpose |
-|------|---------|
-| `agent/data/etl.py` | Load and clean the three CSVs; compute derived features |
-| `agent/data/features.py` | Assemble per-link feature vectors from cleaned data |
-| `agent/data/api_client.py` | Async HTTP client for polling `/state` from Chimera API |
-| `agent/data/__init__.py` | Exports `get_training_features()` and `get_live_state()` |
+| File | Purpose | Blocks anyone? |
+|------|---------|----------------|
+| `agent/data/etl.py` | Load and clean the three CSVs; compute derived features | No — Member 3 has own CSV loading fallback |
+| `agent/data/features.py` | Assemble per-link feature vectors from cleaned data | No — optional convenience layer |
+| `agent/data/api_client.py` | Async HTTP client for polling `/state` from Chimera API | No — Member 4 has mock mode |
+| `agent/data/__init__.py` | Exports `get_live_state()` and ETL helpers | No |
+
+> **Note**: Member 3 reads the CSVs independently with their own loader (`models/csv_loader.py`). Your ETL functions are an optional enhancement that the team can adopt if convenient. Member 4 uses your API client directly but has a mock mode to work independently until you deliver.
 
 ---
 
@@ -36,6 +40,8 @@ Without your feature engineering, the models cannot be trained accurately. Witho
 | **Asyncio** | stdlib | Concurrent polling without blocking the routing loop |
 | **Pydantic** | `>=2.0` | Validate and parse live API JSON responses |
 | **Python-dotenv** | Any | Load API key from `.env` without hardcoding |
+
+> **Task A (ETL)** and **Task B (API client)** use completely different libraries. Work on them in any order — there is no internal dependency between them.
 
 ---
 
@@ -53,7 +59,9 @@ CHIMERA_API_KEY=binaryminds-659db77009f390df
 
 ---
 
-## Part A: Offline ETL Pipeline
+## Part A: Offline ETL Pipeline (Independent)
+
+> Commit separately as `feature/m2-etl-pipeline`. This part has zero dependency on the API client or other members.
 
 ### Dataset Overview
 
@@ -165,7 +173,9 @@ def build_targeting_features() -> pd.DataFrame:
 
 ---
 
-## Part B: Live API Client
+## Part B: Live API Client (Independent)
+
+> Commit separately as `feature/m2-api-client`. This part has zero dependency on the ETL or other members.
 
 ### API Details
 
@@ -272,23 +282,26 @@ asyncio.create_task(start_polling())
 
 ## Interface Contracts
 
-### For Member 3 (training data)
+### For Member 3 (optional — they also have their own CSV loader)
 
 ```python
+# Member 3 may call these, but does not need to.
+# Their own agent/models/csv_loader.py is the fallback.
 from agent.data.features import (
     build_congestion_features,
     build_trust_features,
     build_targeting_features,
 )
 
-X_cong, y_cong, _ = build_congestion_features()
-X_trust, y_trust   = build_trust_features()
-X_risk, y_risk     = build_targeting_features()
+X_cong, y_cong = build_congestion_features()
+X_trust, y_trust = build_trust_features()
+X_risk, y_risk   = build_targeting_features()
 ```
 
-### For Member 4 (live runtime)
+### For Member 4 (live runtime — required)
 
 ```python
+# Member 4 depends on the API client (but has mock mode until it's ready)
 from agent.data.api_client import get_link_state, is_link_available
 
 state = get_link_state("Aegis-Elysium")  # Returns LiveLinkState or None

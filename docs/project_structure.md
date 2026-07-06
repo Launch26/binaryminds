@@ -62,14 +62,17 @@ binaryminds/
 │   │
 │   ├── models/                         ← Member 3
 │   │   ├── __init__.py
+│   │   ├── csv_loader.py               ← Member 3: direct CSV loading (no Member 2 dependency)
 │   │   ├── congestion_model.py         ← Congestion predictor train + infer
 │   │   ├── trust_model.py              ← Trust scorer train + infer
 │   │   ├── targeting_model.py          ← Targeting risk tracker train + infer
 │   │   ├── trainer.py                  ← Unified training entry point
-│   │   └── saved/                      ← Serialized .pkl model files
+│   │   └── saved/                      ← Serialized artifacts
 │   │       ├── congestion.pkl
 │   │       ├── trust.pkl
-│   │       └── targeting.pkl
+│   │       ├── targeting.pkl
+│   │       ├── drift_map.json          ← Precomputed per-link drift (for Member 4)
+│   │       └── rolling_share.json      ← Precomputed rolling share (for Member 4)
 │   │
 │   ├── routing/                        ← Member 4
 │   │   ├── __init__.py
@@ -78,8 +81,9 @@ binaryminds/
 │   │   ├── true_cost.py                ← True Cost formula
 │   │   └── output_formatter.py         ← Unified JSON report builder
 │   │
-│   ├── schemas.py                      ← Shared Pydantic schemas (all members)
+│   ├── schemas.py                      ← Shared Pydantic schemas (all members agree on this first)
 │   ├── config.py                       ← Paths, constants, tunable C1/C2
+│   ├── mock_data.py                    ← Dev-time stubs (remove before final demo)
 │   ├── main.py                         ← Agent entry point (CLI + API mode)
 │   └── requirements.txt                ← Phase 2 Python dependencies
 │
@@ -312,10 +316,17 @@ git merge feature/member1-nlp-parser
 ## Integration Order
 
 ```
-Member 1  →  delivers schemas.ParsedIntent
-Member 2  →  delivers ETL feature arrays + LiveLinkState feed
-Member 3  →  consumes Member 2 feature arrays → delivers .pkl models
-Member 4  →  consumes Member 1 output, Member 2 live feed, Member 3 models → delivers AgentOutput
-```
+All four members start simultaneously on Day 1.
 
-All members can work simultaneously using mock inputs until their dependencies are ready.
+Member 1  →  writes schemas.py (team agrees first) → then NLP parser
+Member 2  →  Task A: ETL pipeline  (no dependency)
+             Task B: API client    (no dependency, separate branch)
+Member 3  →  reads CSVs directly via csv_loader.py → trains models → saves .pkl + .json maps
+Member 4  →  uses mock_data.py for all external dependencies → integrates real modules Day 3
+
+Delivery checkpoints:
+  End of Day 2: Member 3 → delivers models/saved/*.pkl + drift_map.json + rolling_share.json
+  End of Day 2: Member 1 → delivers working parse_and_validate()
+  End of Day 2: Member 2 → delivers api_client.py (ETL can still be in progress)
+  Day 3:        Member 4 → full integration, end-to-end test, chaos test
+```
