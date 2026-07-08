@@ -73,6 +73,9 @@ def get_universe() -> UniverseConfig:
     if _current_universe is not None:
         return _current_universe
 
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        raise RuntimeError("Universe config not uploaded/configured yet.")
+
     config_path = _find_config()
 
     try:

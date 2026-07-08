@@ -37,7 +37,7 @@ def init_universe() -> UniverseInitResponse:
     try:
         config = get_universe()
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=404, detail="Universe config not uploaded yet.")
 
     edges = get_all_edges(config)
 

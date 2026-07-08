@@ -1,4 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+// Ensure this maps exactly to your running Python backend port!
+export const API_BASE_URL = "http://127.0.0.1:8000";
 
 export interface BackendMetadata {
   system_name: string;

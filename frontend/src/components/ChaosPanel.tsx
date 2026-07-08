@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Skull, RefreshCw, Activity } from 'lucide-react';
 import { useStarGridStore } from '../store/starGridStore';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+import { API_BASE_URL } from '../utils/api';
 
 // Exponential backoff network request wrapper as per 04_chaos_controller.md and requirements
 export async function sendChaosRequest(

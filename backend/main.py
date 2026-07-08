@@ -25,13 +25,8 @@ from routers import universe, routing, latency, simulation
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Validate universe config at startup. Fail loudly if broken."""
-    try:
-        config = get_universe()
-        print(f"[OK] Universe loaded: {config.universe_metadata.system_name} - {len(config.nodes)} planets ready.")
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
-        print(f"[FAIL] STARTUP FAILED: {exc}")
-        raise RuntimeError(f"Cannot start server: {exc}") from exc
+    """Start the server without initial configuration. Configuration happens after map upload."""
+    print("[INFO] Server starting. Universe config not initialized yet.")
     yield   # server runs here
 
 # ---------------------------------------------------------------------------
@@ -51,14 +46,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# ---------------------------------------------------------------------------
-# CORS — allow the Vite frontend on port 5173 (and any other local origin)
-# ---------------------------------------------------------------------------
+# Allow traffic from our localized frontend development server origins
+origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],   # Open for local judging — repo is private
-    allow_credentials=False,
+    allow_origins=origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )

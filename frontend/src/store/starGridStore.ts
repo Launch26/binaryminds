@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import { api } from '../utils/api';
 import type { UniverseConfig, RouteResult } from '../utils/math';
-import { findClosestTowerPair, serializeToBinaryStream, encodeToBaseX } from '../utils/math';
-import type { SimulationStateResponse, Packet } from '../utils/api';
+import { findClosestTowerPair, serializeToBinaryStream, encodeToBaseX, findShortestPath } from '../utils/math';
+import type { SimulationStateResponse, Packet, HopEntry } from '../utils/api';
+import defaultUniverseConfig from '../../../universe-config.json';
 
 export interface LogMessage {
   text: string;
@@ -43,6 +44,7 @@ interface StarGridState {
   transmissionLogs: string[];
   manualSelectMode: boolean; // when false, planet clicks only inspect; when true, clicks set origin/dest
   selectedEntity: string | null;
+  isBackendSyncAvailable: boolean;
 
   // Actions
   setConfig: (config: UniverseConfig | null) => void;
@@ -94,6 +96,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   transmissionLogs: [],
   manualSelectMode: false,
   selectedEntity: null,
+  isBackendSyncAvailable: true,
 
   setConfig: (config) => set({ config }),
 
@@ -128,10 +131,12 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         activeRoute: null,
         inspectedPlanetId: res.nodes[0]?.id || null,
         selectedEntity: res.nodes[0]?.id || null,
+        isBackendSyncAvailable: true,
       });
       get().addLog('[IMPORT] Universe config activated successfully.', 'success');
     } catch (err: any) {
       // If backend update endpoint unavailable, apply locally
+      console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
       set({
         config: pendingConfig,
         pendingConfig: null,
@@ -142,6 +147,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         activeRoute: null,
         inspectedPlanetId: pendingConfig.nodes[0]?.id || null,
         selectedEntity: pendingConfig.nodes[0]?.id || null,
+        isBackendSyncAvailable: false,
       });
       get().addLog('[IMPORT] Config activated locally (backend sync unavailable).', 'warning');
     }
@@ -195,11 +201,33 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         activeRoute: null,
         inspectedPlanetId: res.nodes[0]?.id || null,
         selectedEntity: res.nodes[0]?.id || null,
+        isBackendSyncAvailable: true,
       });
       get().addLog('System initialized. Core Zeta-26 configuration loaded.', 'success');
       get().addLog('Ready to route laser packets across star system legacy grid.', 'plain');
     } catch (err: any) {
-      get().addLog('[INIT ERROR] FAILED TO INITIALIZE UNIVERSE: ' + err.message, 'error');
+      console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
+      get().addLog('[INIT WARNING] Connecting to backend failed: ' + err.message, 'warning');
+      get().addLog('[INIT] Staging local backup mode with static configuration.', 'info');
+      
+      const res = defaultUniverseConfig;
+      const newConfig: UniverseConfig = {
+        universe_metadata: res.universe_metadata,
+        nodes: res.nodes,
+      };
+
+      set({
+        config: newConfig,
+        killedNodes: new Set(),
+        killedLinks: new Set(),
+        selectedOrigin: null,
+        selectedDest: null,
+        activeRoute: null,
+        inspectedPlanetId: res.nodes[0]?.id || null,
+        selectedEntity: res.nodes[0]?.id || null,
+        isBackendSyncAvailable: false,
+      });
+      get().addLog('System initialized using local backup configuration.', 'success');
     }
   },
 
@@ -207,11 +235,14 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
     const { payloadText } = get();
     try {
       await api.resetSimulation();
-      set({ killedNodes: new Set(), killedLinks: new Set() });
+      set({ killedNodes: new Set(), killedLinks: new Set(), isBackendSyncAvailable: true });
       get().addLog('[CHAOS ENG] All systems repaired. Entire grid is nominal.', 'success');
       await get().calculateActiveRoute(payloadText);
     } catch (err: any) {
-      get().addLog(`[CHAOS ENG] Error repairing grid: ${err.message}`, 'error');
+      console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
+      get().addLog(`[CHAOS ENG] Error repairing grid: ${err.message} (Applying locally)`, 'warning');
+      set({ killedNodes: new Set(), killedLinks: new Set(), isBackendSyncAvailable: false });
+      await get().calculateActiveRoute(payloadText);
     }
   },
 
@@ -231,7 +262,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         set((state) => {
           const next = new Set(state.killedNodes);
           next.delete(id);
-          return { killedNodes: next };
+          return { killedNodes: next, isBackendSyncAvailable: true };
         });
         get().addLog(`[CHAOS ENG] Planet ${id} online. Hardware links restored.`, 'info');
       } else {
@@ -239,13 +270,24 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         set((state) => {
           const next = new Set(state.killedNodes);
           next.add(id);
-          return { killedNodes: next };
+          return { killedNodes: next, isBackendSyncAvailable: true };
         });
         get().addLog(`[CHAOS ENG] ALERT: Planet ${id} is offline (KILLED). Links severed.`, 'error');
       }
       await get().calculateActiveRoute(get().payloadText);
     } catch (err: any) {
-      get().addLog(`[CHAOS ENG] Error toggling node: ${err.message}`, 'error');
+      console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
+      get().addLog(`[CHAOS ENG] Error toggling node: ${err.message} (Applying locally)`, 'warning');
+      set((state) => {
+        const next = new Set(state.killedNodes);
+        if (isCurrentlyKilled) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+        return { killedNodes: next, isBackendSyncAvailable: false };
+      });
+      await get().calculateActiveRoute(get().payloadText);
     }
   },
 
@@ -263,7 +305,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         } else {
           next.add(key1);
         }
-        return { killedLinks: next };
+        return { killedLinks: next, isBackendSyncAvailable: true };
       });
       if (isCurrentlyKilled) {
         get().addLog(`[CHAOS ENG] Link ${from} ↔ ${to} restored. Signal path online.`, 'info');
@@ -272,7 +314,19 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
       }
       await get().calculateActiveRoute(get().payloadText);
     } catch (err: any) {
-      get().addLog(`[CHAOS ENG] Error toggling link: ${err.message}`, 'error');
+      console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
+      get().addLog(`[CHAOS ENG] Error toggling link: ${err.message} (Applying locally)`, 'warning');
+      set((state) => {
+        const next = new Set(state.killedLinks);
+        if (isCurrentlyKilled) {
+          next.delete(key1);
+          next.delete(key2);
+        } else {
+          next.add(key1);
+        }
+        return { killedLinks: next, isBackendSyncAvailable: false };
+      });
+      await get().calculateActiveRoute(get().payloadText);
     }
   },
 
@@ -322,15 +376,16 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           total_latency_ms: res.total_latency_ms,
           hop_logs: frontendHopLogs,
         },
+        isBackendSyncAvailable: true,
       });
     } catch (err: any) {
+      console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
+      get().addLog("[Network Core] Backend server unreachable. Staging local backup mode.", 'warning');
+      
+      const fallbackRoute = findShortestPath(config, selectedOrigin, selectedDest, killedNodes, killedLinks, 0, 0, payloadText);
       set({
-        activeRoute: {
-          path: [],
-          total_latency_ms: 0,
-          hop_logs: [],
-          error: err.message,
-        },
+        activeRoute: fallbackRoute,
+        isBackendSyncAvailable: false,
       });
     }
   },
@@ -358,7 +413,66 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
     });
 
     try {
-      const packet = await api.sendPacket(selectedOrigin, selectedDest, payloadText);
+      let packet: Packet;
+      try {
+        packet = await api.sendPacket(selectedOrigin, selectedDest, payloadText);
+        set({ isBackendSyncAvailable: true });
+      } catch (err: any) {
+        console.warn("[Network Core] Backend server unreachable. Staging local backup mode.");
+        get().addLog(`[SIM WARNING] Backend server unreachable. Simulating locally.`, 'warning');
+        
+        // Build mock packet for local simulation
+        const mockHops: HopEntry[] = activeRoute.hop_logs.map((hop) => {
+          const fromNode = config.nodes.find(n => n.id === hop.from_planet)!;
+          const toNode = config.nodes.find(n => n.id === hop.to_planet)!;
+          
+          const speedOfLight = config.universe_metadata.speed_of_light_kms || 300000;
+          const towerDelay = config.universe_metadata.tower_processing_delay_ms || 7;
+          
+          const h1 = fromNode.atmosphere_thickness_km;
+          const n1 = fromNode.refraction_index;
+          const h2 = toNode.atmosphere_thickness_km;
+          const n2 = toNode.refraction_index;
+          
+          const atmosphereExitMs = (h1 * n1 / speedOfLight) * 1000;
+          const atmosphereEntryMs = (h2 * n2 / speedOfLight) * 1000;
+          const voidMs = (hop.void_distance_km / speedOfLight) * 1000;
+          
+          return {
+            from_node: hop.from_planet,
+            to_node: hop.to_planet,
+            void_distance_km: hop.void_distance_km,
+            payload_encoded: hop.payload_sent_codex,
+            payload_decoded: hop.payload_received_ascii,
+            source_codex: fromNode.codex,
+            dest_codex: toNode.codex,
+            total_hop_latency_ms: hop.hop_total_latency_ms,
+            latency_breakdown: {
+              fiber_exit_ms: hop.internal_transit_latency_ms,
+              atmosphere_exit_ms: atmosphereExitMs,
+              void_ms: voidMs,
+              atmosphere_entry_ms: atmosphereEntryMs,
+              tower_ms: hop.tower_delay_ms,
+              fiber_entry_ms: 0,
+              src_tower_delay_ms: hop.src_tower_delay_ms || towerDelay,
+              dst_tower_delay_ms: hop.dst_tower_delay_ms || towerDelay,
+            }
+          };
+        });
+
+        packet = {
+          origin_id: selectedOrigin,
+          destination_id: selectedDest,
+          current_id: selectedDest,
+          payload: payloadText,
+          hop_log: mockHops,
+          total_latency_ms: activeRoute.total_latency_ms,
+          route: activeRoute.path,
+          status: 'success',
+        };
+        set({ isBackendSyncAvailable: false });
+      }
+
       if (packet.status === 'failed') {
         get().addLog(`[SIM ERROR] ${packet.error || 'Delivery failed'}`, 'error');
         set({ isSimulating: false });

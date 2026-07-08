@@ -14,7 +14,7 @@ function App() {
     initializeUniverse,
   } = useStarGridStore();
 
-  // Initialize the universe config from the backend on mount
+  // Initialize universe on mount
   useEffect(() => {
     initializeUniverse();
   }, [initializeUniverse]);
