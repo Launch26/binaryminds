@@ -111,14 +111,12 @@ function App() {
       const toMatch = nlpQuery.match(/to\s+([A-Za-z]+)/i);
       const msgMatch = nlpQuery.match(/(?:stating|saying|payload)\s+['"]?([^'"]+)['"]?/i);
 
-      let detectedOrigin = fromMatch ? fromMatch[1].trim().title?.() || fromMatch[1].trim() : null;
-      let detectedDest = toMatch ? toMatch[1].trim().title?.() || toMatch[1].trim() : null;
-      let detectedPayload = msgMatch ? msgMatch[1] : payloadText;
-
       // Title case utility
       const toTitleCase = (str: string) => str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
-      if (detectedOrigin) detectedOrigin = toTitleCase(detectedOrigin);
-      if (detectedDest) detectedDest = toTitleCase(detectedDest);
+
+      let detectedOrigin = fromMatch ? toTitleCase(fromMatch[1].trim()) : null;
+      let detectedDest = toMatch ? toTitleCase(toMatch[1].trim()) : null;
+      let detectedPayload = msgMatch ? msgMatch[1] : payloadText;
 
       const validPlanets = config ? config.nodes.map(n => n.id) : [];
 
@@ -269,15 +267,6 @@ function App() {
         {/* Center Canvas & Metrics */}
         <div className="lg:col-span-2 flex flex-col gap-4 overflow-hidden h-full">
           <StarMap />
-          
-          <PlanetTowersMap
-            config={config}
-            inspectedPlanetId={inspectedPlanetId || 'Aegis'}
-            onSelectPlanet={setInspectedPlanetId}
-            activeRoute={activeRoute}
-            activeHop={activeHop}
-            isSimulating={isSimulating}
-          />
           
           <LatencyMetrics
             activeRoute={activeRoute}
