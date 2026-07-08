@@ -40,13 +40,14 @@ from agent.schemas import ParsedIntent
 def _parse_intent(query: str) -> ParsedIntent:
     """
     Attempt to parse raw user text via Member 1's NLP parser.
-    Falls back to a mock ParsedIntent if the parser is not available.
+    Falls back to a mock ParsedIntent if the parser is not available or Ollama is offline.
     """
     try:
         from agent.parser import parse_and_validate
         return parse_and_validate(query)
-    except ImportError:
-        print("[main] WARNING: agent.parser not found — using mock intent parser.")
+    except Exception as e:
+        print(f"[main] WARNING: NLP parser unavailable (Ollama offline/missing): {e}")
+        print("[main] Falling back to regex-based mock intent parser.")
         print("[main] Expected format: 'Send <payload> from <Origin> to <Destination>'")
         return _mock_parse(query)
 
@@ -70,7 +71,7 @@ def _mock_parse(query: str) -> ParsedIntent:
         )
 
     # Ultimate fallback for testing
-    print(f"[main] Could not parse query — using Aegis→Caelum demo route.")
+    print(f"[main] Could not parse query - using Aegis -> Caelum demo route.")
     return ParsedIntent(origin_id="Aegis", destination_id="Caelum", payload=query)
 
 
@@ -139,10 +140,10 @@ def _route(origin: str, destination: str, payload: str, quiet: bool = False) -> 
 # ---------------------------------------------------------------------------
 
 def _run_single_query(query: str) -> None:
-    """Single-shot mode: parse → route → print → exit."""
+    """Single-shot mode: parse -> route -> print -> exit."""
     print(f"[main] Processing query: {query!r}")
     intent = _parse_intent(query)
-    print(f"[main] Parsed → origin={intent.origin_id}, "
+    print(f"[main] Parsed -> origin={intent.origin_id}, "
           f"dest={intent.destination_id}, payload={intent.payload!r}")
     _route(intent.origin_id, intent.destination_id, intent.payload)
 
@@ -152,7 +153,7 @@ def _run_mock(origin: str = "Aegis", destination: str = "Caelum") -> None:
     Mock mode: bypass NLP and live API, use static demo values.
     Useful for Member 4 integration testing before other members are ready.
     """
-    print("[main] *** MOCK MODE — No live API, no NLP parser ***")
+    print("[main] *** MOCK MODE - No live API, no NLP parser ***")
     from unittest.mock import patch, MagicMock
     from agent.schemas import LiveLinkState
 
