@@ -5,7 +5,7 @@ load_dotenv()
 import httpx
 from agent.data.api_client import _fetch_state, get_live_state
 
-async def test():
+async def run_test():
     print("Testing Live API connection...")
     async with httpx.AsyncClient() as client:
         await _fetch_state(client)
@@ -15,4 +15,4 @@ async def test():
         print(f"  {link_id}: status={link.status}, load_ratio={link.load_ratio:.3f}")
 
 if __name__ == "__main__":
-    asyncio.run(test())
+    asyncio.run(run_test())
