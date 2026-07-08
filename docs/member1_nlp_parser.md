@@ -71,6 +71,7 @@ User Input (raw string)
         ▼
   config_validator.py
   ├── Loads valid planet list from challenge/universe-config.json
+  ├── Normalizes extracted planet names to TitleCase
   ├── Checks origin_id and destination_id are valid planets
   └── Raises ValidationError with a helpful message if invalid
         │
@@ -95,9 +96,9 @@ PLANET_LIST = ["Aegis", "Boreas", "Dawn", "Elysium", "Fenix", "Caelum"]
 
 SYSTEM_PROMPT = """You are a routing intent extractor for the Zeta-26 interplanetary network.
 Extract three fields from the user's message:
-- origin_id: the source planet (must be one of: Aegis, Boreas, Dawn, Elysium, Fenix, Caelum)
-- destination_id: the destination planet (same list)
-- payload: the message or data to be transmitted (everything that is not origin/destination)
+- origin_id: the source planet (must be formatted as TitleCase, e.g., 'Aegis', 'Caelum', etc.)
+- destination_id: the destination planet (must be formatted as TitleCase)
+- payload: the message or data to be transmitted. You MUST strip away all conversational prepositions, instructions, and noise (such as 'send from', 'route to', 'immediately', 'transmit', etc.) so that you extract ONLY the pure data/message payload.
 
 If origin or destination cannot be determined, set them to null.
 Return ONLY valid JSON matching the schema. Do not add explanations."""
@@ -137,21 +138,36 @@ def validate_intent(intent: ParsedIntent, config_path: Path) -> ParsedIntent:
     """
     Validate that origin and destination are real planets in the universe config.
     Raises ValueError with a descriptive message on failure.
+    Normalizes inputs to secure case-insensitive containment checks.
     """
+    # 1. Upfront Null/Empty Check (Gating)
+    if not intent.origin_id or not intent.origin_id.strip():
+        raise ValueError("Origin planet identifier is null, empty, or missing.")
+    if not intent.destination_id or not intent.destination_id.strip():
+        raise ValueError("Destination planet identifier is null, empty, or missing.")
+
     valid = load_valid_planets(config_path)
     
-    if intent.origin_id not in valid:
+    # 2. Case-Insensitive String Normalization
+    norm_origin = intent.origin_id.strip().title()
+    norm_destination = intent.destination_id.strip().title()
+    
+    if norm_origin not in valid:
         raise ValueError(
             f"Unknown origin planet: '{intent.origin_id}'. "
             f"Valid planets: {sorted(valid)}"
         )
-    if intent.destination_id not in valid:
+    if norm_destination not in valid:
         raise ValueError(
             f"Unknown destination planet: '{intent.destination_id}'. "
             f"Valid planets: {sorted(valid)}"
         )
-    if intent.origin_id == intent.destination_id:
+    if norm_origin == norm_destination:
         raise ValueError("Origin and destination must be different planets.")
+    
+    # 3. Explicitly overwrite intent properties with normalized strings
+    intent.origin_id = norm_origin
+    intent.destination_id = norm_destination
     
     return intent
 ```
@@ -229,7 +245,7 @@ Member 4 calls this at the top of the agent loop. Your output is a `ParsedIntent
 
 | Input | Expected Behaviour |
 |-------|--------------------|
-| Planet names in lowercase (`"aegis"`) | LLM should normalize — test this |
+| Planet names in lowercase (`"aegis"`) | LLM should normalize / Config validator TitleCases — test this |
 | Invalid planet name (`"Earth"`) | `validate_intent` raises `ValueError` |
 | Same origin and destination | Raise `ValueError` |
 | No payload detectable | Set `payload = ""` (empty string, not null) |
@@ -240,8 +256,11 @@ Member 4 calls this at the top of the agent loop. Your output is a `ParsedIntent
 
 ## Commit Checklist
 
-- [ ] `intent_parser.py` — Ollama + Instructor extraction working
-- [ ] `config_validator.py` — planet name validation against `universe-config.json`
-- [ ] `__init__.py` — clean `parse_and_validate()` export
-- [ ] Test file covering at least 5 cases including failure cases
-- [ ] Works with mock call `parse_and_validate("Send data from Aegis to Caelum")`
+- [x] `intent_parser.py` — Ollama + Instructor extraction working
+- [x] `intent_parser.py` — Hardened SYSTEM_PROMPT stripping conversational noise and enforcing TitleCase naming rules
+- [x] `config_validator.py` — planet name validation against `universe-config.json`
+- [x] `config_validator.py` — robust null/empty input checks raising ValueErrors
+- [x] `config_validator.py` — secure case-insensitive normalization (TitleCase mapping) on origin/destination values
+- [x] `__init__.py` — clean `parse_and_validate()` export
+- [x] Test file covering at least 5 cases including failure cases
+- [x] Works with mock call `parse_and_validate("Send data from Aegis to Caelum")`
