@@ -21,7 +21,6 @@ export const Layout: React.FC = () => {
     payloadText,
     setPayloadText,
     runSimulation,
-    resetUniverse,
     repairAll,
     setLogs,
     setPendingConfig,
@@ -132,16 +131,9 @@ export const Layout: React.FC = () => {
               <button
                 onClick={repairAll}
                 disabled={isSimulating}
-                className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider border rounded transition-all duration-300 bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-30 flex items-center justify-center gap-1 cursor-pointer"
+                className="flex-grow-0 px-4 py-2 text-[10px] font-bold uppercase tracking-wider border rounded transition-all duration-300 bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-30 flex items-center justify-center gap-1 cursor-pointer"
               >
                 <ShieldCheck className="w-3 h-3" /> Restore
-              </button>
-              <button
-                onClick={resetUniverse}
-                disabled={isSimulating}
-                className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider border rounded transition-all duration-300 bg-red-950/20 border-red-900/30 text-red-400 hover:bg-red-900/30 hover:text-white disabled:opacity-30 flex items-center justify-center cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3" />
               </button>
             </div>
 

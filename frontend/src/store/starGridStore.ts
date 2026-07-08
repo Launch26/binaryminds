@@ -61,7 +61,6 @@ interface StarGridState {
   toggleNodeKilled: (id: string) => Promise<void>;
   toggleLinkKilled: (from: string, to: string) => Promise<void>;
   initializeUniverse: () => Promise<void>;
-  resetUniverse: () => Promise<void>;
   repairAll: () => Promise<void>;
   runSimulation: (payloadText: string) => Promise<void>;
   calculateActiveRoute: (payloadText: string) => Promise<void>;
@@ -175,44 +174,6 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
       get().addLog('Ready to route laser packets across star system legacy grid.', 'plain');
     } catch (err: any) {
       get().addLog('[INIT ERROR] FAILED TO INITIALIZE UNIVERSE: ' + err.message, 'error');
-    }
-  },
-
-  resetUniverse: async () => {
-    // Per docs: Reset only clears the simulation state (killed nodes/links).
-    // It does NOT reload or change the universe config.
-    try {
-      await api.resetSimulation();
-      set({
-        killedNodes: new Set(),
-        killedLinks: new Set(),
-        selectedOrigin: null,
-        selectedDest: null,
-        inspectedPlanetId: null,
-        inspectedLinkId: null,
-        activeRoute: null,
-        packetProgress: null,
-        isSimulating: false,
-      });
-      set({
-        logs: [
-          { text: "=== RELIC RING CORE PROTOCOL CONSOLE ===", type: "info" },
-          { text: "Simulation state cleared. Universe config unchanged.", type: "success" },
-          { text: !get().config ? "No universe loaded. Import a config to begin." : `Universe active: ${get().config!.nodes.length} nodes ready.`, type: "plain" },
-        ]
-      });
-    } catch (err: any) {
-      // Even if backend reset fails, clear frontend state
-      set({
-        killedNodes: new Set(),
-        killedLinks: new Set(),
-        selectedOrigin: null,
-        selectedDest: null,
-        activeRoute: null,
-        packetProgress: null,
-        isSimulating: false,
-      });
-      get().addLog(`[RESET] Simulation state cleared locally. (${err.message})`, 'warning');
     }
   },
 
