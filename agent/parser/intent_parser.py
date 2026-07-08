@@ -62,12 +62,25 @@ def parse_intent_fallback(raw_text: str) -> ParsedIntent:
 
     return ParsedIntent(origin_id=origin, destination_id=destination, payload=payload)
 
+def _is_ollama_online(host: str = "localhost", port: int = 11434, timeout: float = 0.5) -> bool:
+    """Perform a fast socket-based connection check to see if Ollama port is open."""
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
 def parse_intent(raw_text: str) -> ParsedIntent:
     """
     Parse unstructured natural-language text into a structured routing intent.
     Uses a local Ollama LLM with Instructor to enforce the Pydantic schema.
     Falls back to regex-based parsing if Ollama is unavailable or fails.
     """
+    # Upfront socket check to prevent third-party connection warnings printed to stderr
+    if not _is_ollama_online():
+        return parse_intent_fallback(raw_text)
+
     try:
         client = instructor.from_provider("ollama/llama3")
         result = client.chat.completions.create(
@@ -80,6 +93,5 @@ def parse_intent(raw_text: str) -> ParsedIntent:
             timeout=3.0,
         )
         return result
-    except Exception as e:
-        # Fall back gracefully to regex parser when Ollama is offline (common in local judging)
+    except Exception:
         return parse_intent_fallback(raw_text)

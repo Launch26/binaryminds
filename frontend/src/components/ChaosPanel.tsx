@@ -26,7 +26,6 @@ export const ChaosPanel: React.FC = () => {
     inspectedLinkId,
     toggleNodeKilled,
     toggleLinkKilled,
-    repairAll,
     killedNodes,
     killedLinks,
     addLog,
@@ -76,21 +75,6 @@ export const ChaosPanel: React.FC = () => {
     }
   };
 
-  const handleRestoreGrid = async () => {
-    setIsRequesting(true);
-    setStatusMessage('RESTORING ZETA GRID CORES...');
-    try {
-      await sendChaosRequest('/api/reset', {}, 3, 500);
-      await repairAll();
-      setStatusMessage('System nominal');
-    } catch (err: any) {
-      await repairAll();
-      setStatusMessage('System nominal (Local repair)');
-    } finally {
-      setIsRequesting(false);
-    }
-  };
-
   return (
     <div className="flex flex-col gap-4 font-mono">
       <h3 className="panel-title-red text-red-400 font-bold text-xs flex items-center gap-1.5 border-b border-red-500/20 pb-2 mb-1">
@@ -112,14 +96,6 @@ export const ChaosPanel: React.FC = () => {
           className="bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-700/50 rounded py-2 text-xs font-bold transition-all disabled:opacity-50"
         >
           [ TERMINATE SELECTED NODE ]
-        </button>
-
-        <button
-          onClick={handleRestoreGrid}
-          disabled={isRequesting}
-          className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded py-1.5 text-[10px] tracking-wider font-bold transition-all flex items-center justify-center gap-1 disabled:opacity-50"
-        >
-          <RefreshCw className="w-3 h-3" /> RESTORE GRID BASELINE
         </button>
       </div>
 
