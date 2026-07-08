@@ -128,29 +128,29 @@ function StarGridCanvas() {
         const isJammedTarget = metrics?.targeting_risk !== undefined && metrics.targeting_risk > 0.60;
 
         // Visual Treatment
-        let color = 'rgba(255,255,255,0.08)';
-        let lineWidth = 0.5;
+        let color = 'rgba(255, 255, 255, 0.05)';
+        let lineWidth = 0.4;
         let isDashed = true;
 
         if (link.isLinkKilled) {
-          color = '#ff3366';
-          lineWidth = 1.5;
+          color = 'rgba(255, 51, 102, 0.6)';
+          lineWidth = 0.8;
           isDashed = true;
         } else if (link.isActive) {
-          color = link.isKilled ? '#ff3366' : '#00f2fe';
-          lineWidth = 2;
+          color = link.isKilled ? 'rgba(255, 51, 102, 0.9)' : 'rgba(0, 242, 254, 0.9)';
+          lineWidth = 1.0;
           isDashed = false;
         } else if (isSaturated) {
-          color = '#ef4444';
-          lineWidth = 1;
+          color = 'rgba(239, 68, 68, 0.5)';
+          lineWidth = 0.6;
           isDashed = true;
         } else if (isSpoofed) {
-          color = '#f59e0b';
-          lineWidth = 1.5;
+          color = 'rgba(245, 158, 11, 0.6)';
+          lineWidth = 0.8;
           isDashed = false;
         } else if (isJammedTarget) {
-          color = '#ea580c';
-          lineWidth = 1.5;
+          color = 'rgba(234, 88, 12, 0.6)';
+          lineWidth = 0.8;
           isDashed = false;
         }
 
@@ -178,12 +178,14 @@ function StarGridCanvas() {
             {/* Actual visual laser line */}
             <Line
               points={link.points}
-              lineWidth={isInspected ? lineWidth + 2 : lineWidth}
+              lineWidth={isInspected ? lineWidth + 0.8 : lineWidth}
               color={color}
               dashed={isDashed}
               dashScale={100000}
               gapSize={300000}
               dashSize={500000}
+              transparent
+              opacity={0.65}
             />
 
             {/* Tactical Badges on Links */}
@@ -321,6 +323,7 @@ function StarGridCanvas() {
         maxPolarAngle={Math.PI / 2}
         minDistance={5000000}
         maxDistance={120000000}
+        target={[32500000, 12500000, 0]}
       />
     </>
   );
@@ -345,10 +348,10 @@ export function StarMap() {
 
   return (
     <div className="glass-panel flex flex-col relative w-full border border-solid p-6 overflow-hidden map-container flex-grow h-full">
-      <div className="bg-[#030509] rounded-lg border border-solid border-[#00f2fe]/10 overflow-hidden relative flex-grow h-[650px]">
+      <div className="bg-[#030509] rounded-lg border border-solid border-[#00f2fe]/10 overflow-hidden relative flex-grow h-[75vh]">
         <Canvas
           camera={{
-            position: [0, 0, 80000000],
+            position: [32500000, 12500000, 55000000],
             far: 200000000,
             near: 10000,
           }}
