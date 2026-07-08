@@ -16,6 +16,7 @@
     "@types/three": "^0.185.0",
     "autoprefixer": "^10.5.2",
     "framer-motion": "^12.42.0",
+    "hls.js": "^1.6.16",
     "lucide-react": "^1.21.0",
     "postcss": "^8.5.15",
     "react": "^19.2.7",
