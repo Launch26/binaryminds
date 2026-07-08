@@ -10,6 +10,7 @@ interface LinkFilamentProps {
   status: 'ok' | 'saturated' | 'spoofed' | 'jammed' | string;
   isActivePath: boolean;
   isKilled: boolean;
+  onSelect?: () => void;
 }
 
 const SCALE = 100000;
@@ -20,6 +21,7 @@ export const LinkFilament: React.FC<LinkFilamentProps> = ({
   status,
   isActivePath,
   isKilled,
+  onSelect,
 }) => {
   const lineRef = useRef<any>(null);
   const { config, isOrbiting } = useStarGridStore();
@@ -93,6 +95,17 @@ export const LinkFilament: React.FC<LinkFilamentProps> = ({
       dashSize={500000}
       transparent
       opacity={opacity}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (onSelect) onSelect();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={(e) => {
+        document.body.style.cursor = 'auto';
+      }}
     />
   );
 };

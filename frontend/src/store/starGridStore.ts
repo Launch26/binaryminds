@@ -42,6 +42,7 @@ interface StarGridState {
   isOrbiting: boolean;
   transmissionLogs: string[];
   manualSelectMode: boolean; // when false, planet clicks only inspect; when true, clicks set origin/dest
+  selectedEntity: string | null;
 
   // Actions
   setConfig: (config: UniverseConfig | null) => void;
@@ -54,6 +55,9 @@ interface StarGridState {
   setInspectedPlanetId: (id: string | null) => void;
   setInspectedLinkId: (id: string | null) => void;
   setManualSelectMode: (val: boolean) => void;
+  setKilledLinks: (links: Set<string>) => void;
+  setKilledNodes: (nodes: Set<string>) => void;
+  resetChaos: () => Promise<void>;
   addLog: (text: string, type?: LogMessage['type']) => void;
   setLogs: (logs: LogMessage[]) => void;
   setIsOrbiting: (val: boolean) => void;
@@ -89,6 +93,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   isOrbiting: false,
   transmissionLogs: [],
   manualSelectMode: false,
+  selectedEntity: null,
 
   setConfig: (config) => set({ config }),
 
@@ -122,6 +127,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         selectedDest: null,
         activeRoute: null,
         inspectedPlanetId: res.nodes[0]?.id || null,
+        selectedEntity: res.nodes[0]?.id || null,
       });
       get().addLog('[IMPORT] Universe config activated successfully.', 'success');
     } catch (err: any) {
@@ -135,17 +141,30 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         selectedDest: null,
         activeRoute: null,
         inspectedPlanetId: pendingConfig.nodes[0]?.id || null,
+        selectedEntity: pendingConfig.nodes[0]?.id || null,
       });
       get().addLog('[IMPORT] Config activated locally (backend sync unavailable).', 'warning');
     }
   },
-  setSelectedOrigin: (id) => set({ selectedOrigin: id, inspectedPlanetId: id }),
+  setSelectedOrigin: (id) => set({ selectedOrigin: id, inspectedPlanetId: id, selectedEntity: id }),
   setSelectedDest: (id) => set({ selectedDest: id }),
   setNlpQuery: (query) => set({ nlpQuery: query }),
   setPayloadText: (text) => set({ payloadText: text }),
-  setInspectedPlanetId: (id) => set({ inspectedPlanetId: id, inspectedLinkId: null }),
-  setInspectedLinkId: (id) => set({ inspectedLinkId: id, inspectedPlanetId: null }),
+  setInspectedPlanetId: (id) => set({ inspectedPlanetId: id, inspectedLinkId: null, selectedEntity: id }),
+  setInspectedLinkId: (id) => set({ inspectedLinkId: id, inspectedPlanetId: null, selectedEntity: id }),
   setManualSelectMode: (val) => set({ manualSelectMode: val }),
+  setKilledLinks: (links) => set({ killedLinks: links }),
+  setKilledNodes: (nodes) => set({ killedNodes: nodes }),
+  resetChaos: async () => {
+    set({
+      killedNodes: new Set(),
+      killedLinks: new Set(),
+      selectedEntity: null,
+      inspectedPlanetId: null,
+      inspectedLinkId: null,
+    });
+    await get().calculateActiveRoute(get().payloadText);
+  },
   addLog: (text, type = 'plain') => set((state) => ({ logs: [...state.logs, { text, type }] })),
   setLogs: (logs) => set({ logs }),
   setIsOrbiting: (val) => set({ isOrbiting: val }),
@@ -175,6 +194,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         selectedDest: null,
         activeRoute: null,
         inspectedPlanetId: res.nodes[0]?.id || null,
+        selectedEntity: res.nodes[0]?.id || null,
       });
       get().addLog('System initialized. Core Zeta-26 configuration loaded.', 'success');
       get().addLog('Ready to route laser packets across star system legacy grid.', 'plain');

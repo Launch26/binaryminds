@@ -197,3 +197,66 @@ def get_state() -> SimulationStateResponse:
         killed_edges=list(_killed_edges),
         last_packet=_last_packet,
     )
+
+
+# ---------------------------------------------------------------------------
+# Chaos Routers & Endpoints
+# ---------------------------------------------------------------------------
+
+chaos_router = APIRouter(prefix="/chaos", tags=["Chaos"])
+api_router = APIRouter(tags=["Chaos Direct"])
+
+
+class SaturateLinkRequest(BaseModel):
+    link_id: str
+
+
+class KillNodeChaosRequest(BaseModel):
+    node_id: str
+
+
+@chaos_router.post("/saturate")
+@api_router.post("/saturate")
+def saturate_link_direct(req: SaturateLinkRequest):
+    parts = req.link_id.split('-')
+    if len(parts) == 2:
+        # Normalize to alphabetical ordering
+        edge_ab = (parts[0], parts[1])
+        edge_ba = (parts[1], parts[0])
+        _killed_edges.add(edge_ab)
+        _killed_edges.add(edge_ba)
+    return {
+        "status": "success",
+        "killed_nodes": list(_killed_nodes),
+        "killed_edges": list(_killed_edges)
+    }
+
+
+@chaos_router.post("/kill")
+@api_router.post("/kill")
+def kill_node_direct(req: KillNodeChaosRequest):
+    config = get_universe()
+    node_ids = {n.id for n in config.nodes}
+    if req.node_id not in node_ids:
+        raise HTTPException(status_code=404, detail=f"Node '{req.node_id}' not found.")
+    _killed_nodes.add(req.node_id)
+    return {
+        "status": "success",
+        "killed_nodes": list(_killed_nodes),
+        "killed_edges": list(_killed_edges)
+    }
+
+
+@chaos_router.post("/restore")
+@api_router.post("/restore")
+def restore_direct():
+    global _last_packet
+    _killed_nodes.clear()
+    _killed_edges.clear()
+    _last_packet = None
+    return {
+        "status": "success",
+        "killed_nodes": [],
+        "killed_edges": []
+    }
+

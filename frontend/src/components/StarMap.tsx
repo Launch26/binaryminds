@@ -119,6 +119,7 @@ function StarGridCanvas() {
               status={metrics?.status || 'ok'}
               isActivePath={link.isActive}
               isKilled={link.isLinkKilled}
+              onSelect={() => setInspectedLinkId(link.id)}
             />
 
             {/* Tactical Badges on Links */}

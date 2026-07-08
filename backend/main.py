@@ -83,6 +83,9 @@ app.include_router(universe.router, prefix="/api")
 app.include_router(routing.router, prefix="/api")
 app.include_router(latency.router, prefix="/api")
 app.include_router(simulation.router, prefix="/api")
+from routers.simulation import chaos_router, api_router
+app.include_router(chaos_router, prefix="/api")
+app.include_router(api_router, prefix="/api")
 
 
 # ---------------------------------------------------------------------------
