@@ -8,10 +8,14 @@ TEST_CASES = [
     "Get the data from Earth to Mars",                   # invalid planets — should raise
 ]
 
-for text in TEST_CASES:
-    print(f"\nInput : {text}")
-    try:
-        result = parse_and_validate(text)
-        print(f"Output: origin={result.origin_id}, dest={result.destination_id}, payload={result.payload!r}")
-    except ValueError as e:
-        print(f"Error : {e}")
+def run_tests():
+    for text in TEST_CASES:
+        print(f"\nInput : {text}")
+        try:
+            result = parse_and_validate(text)
+            print(f"Output: origin={result.origin_id}, dest={result.destination_id}, payload={result.payload!r}")
+        except ValueError as e:
+            print(f"Error : {e}")
+
+if __name__ == "__main__":
+    run_tests()
