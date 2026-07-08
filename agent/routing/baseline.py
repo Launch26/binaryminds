@@ -157,20 +157,23 @@ def get_all_simple_paths(
     ordered by physics latency (shortest first).
 
     Used by the agent loop: if the baseline path is blocked/saturated,
-    the loop tries paths[1], paths[2], … until one is viable.
+    the loop tries paths[1], paths[2], ... until one is viable.
 
     Uses nx.shortest_simple_paths (lazy Yen's algorithm) — safe to call
     with cutoff=5 on a 6-node graph.
     """
     cfg = _load_config()
     G   = build_physics_graph(cfg)
-    gen = nx.shortest_simple_paths(G, origin, destination, weight="weight")
-    paths: List[List[str]] = []
-    for path in gen:
-        paths.append(path)
-        if len(paths) >= cutoff:
-            break
-    return paths
+    try:
+        gen = nx.shortest_simple_paths(G, origin, destination, weight="weight")
+        paths: List[List[str]] = []
+        for path in gen:
+            paths.append(path)
+            if len(paths) >= cutoff:
+                break
+        return paths
+    except (nx.NetworkXNoPath, nx.NodeNotFound):
+        return []
 
 
 def get_physics_latency(G: nx.Graph, planet_a: str, planet_b: str) -> float:

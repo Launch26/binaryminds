@@ -34,7 +34,7 @@ from agent.routing.baseline import (
     _load_config,
 )
 from agent.routing.true_cost import compute_true_cost, make_link_id
-from agent.data.api_client import get_link_state
+from agent.data.api_client import get_link_state, get_live_state
 from agent.models import congestion_model, trust_model, targeting_model
 
 # ---------------------------------------------------------------------------
@@ -48,17 +48,14 @@ _cong_model   = congestion_model.load_model()
 _trust_model  = trust_model.load_model()
 _target_model = targeting_model.load_model()
 
-# Pre-compute physics baselines for every link (used for Speed-of-Light gate)
-_cfg                = _load_config()
-_G: nx.Graph        = build_physics_graph(_cfg)
-_baselines: Dict[str, float] = get_precomputed_baselines(_cfg)
+# Pre-compute physics baselines per request to support dynamic hot-reloading.
+# Models remain loaded once at import time for microsecond inference speed.
 
 # Per-link sliding window for dynamic rolling traffic_share (maxlen=5 ticks)
 # Populated at runtime from live API state — no static JSON file required.
 _traffic_queues: Dict[str, deque] = {}
 
-print("[agent_loop] Models loaded. Physics baselines pre-computed.")
-print(f"[agent_loop] Links in graph: {_G.number_of_edges()}")
+print("[agent_loop] Models loaded.")
 
 
 # ---------------------------------------------------------------------------
@@ -91,6 +88,7 @@ def _evaluate_link(
     link_id: str,
     physics_ms: float,
     live_state: Optional[LiveLinkState],
+    baselines: Dict[str, float],
 ) -> Tuple[LinkEvaluation, float]:
     """
     Run all three ML sub-models for a single interplanetary link.
@@ -107,6 +105,7 @@ def _evaluate_link(
         link_id:    Alphabetically sorted link ID string
         physics_ms: Pre-computed physics baseline latency for this link
         live_state: Latest LiveLinkState from API cache, or None if unavailable
+        baselines:  Pre-computed baselines mapping from the current config snapshot
 
     Returns:
         Tuple of (LinkEvaluation, combined_cost).
@@ -139,8 +138,9 @@ def _evaluate_link(
 
     # --- Speed-of-Light gate (physics-level trust check before ML model) ---
     # If the link claims a latency faster than light allows, Chimera is lying.
-    base_phys = _baselines.get(link_id, physics_ms)
-    if self_reported < base_phys:
+    base_phys = baselines.get(link_id, physics_ms)
+    TOLERANCE = 1e-5
+    if self_reported < (base_phys - TOLERANCE):
         trust = 0.0   # Physics violation — instant zero trust, skip model
     else:
         trust = trust_model.predict(_trust_model, load_ratio, current_load, self_reported)
@@ -195,6 +195,18 @@ def evaluate_path(
         RuntimeError:    All candidate paths are blocked.
         nx.NetworkXNoPath: No path exists in the graph at all.
     """
+    # Load config dynamically per request to support hot-reloading
+    cfg = _load_config()
+    G   = build_physics_graph(cfg)
+    baselines = get_precomputed_baselines(cfg)
+
+    # Cache warning if background poller is down/empty (silenced in tests/mocks)
+    import sys
+    live_states = get_live_state()
+    if not live_states and not any(m in sys.modules for m in ("pytest", "unittest")):
+        if not any(arg in sys.argv for arg in ("--mock", "--no-poll")):
+            print("[agent_loop] WARNING: API state cache is empty. Poller may be starting or offline.", file=sys.stderr)
+
     candidate_paths = get_all_simple_paths(origin, destination, cutoff=5)
 
     if not candidate_paths:
@@ -211,10 +223,10 @@ def evaluate_path(
         for i in range(len(path) - 1):
             a, b = path[i], path[i + 1]
             link_id    = make_link_id(a, b)
-            physics_ms = get_physics_latency(_G, a, b)
+            physics_ms = get_physics_latency(G, a, b)
 
             live_state = get_link_state(link_id)
-            evaluation, cost = _evaluate_link(link_id, physics_ms, live_state)
+            evaluation, cost = _evaluate_link(link_id, physics_ms, live_state, baselines)
             evaluations.append(evaluation)
 
             if cost == float("inf"):
