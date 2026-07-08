@@ -29,10 +29,10 @@ Maintain the following properties inside the centralized `starGridStore`:
 
 ### 2. Atomic Cache Synchronization
 - When polling `/state`, load metrics into a temporary `snapshot` dictionary.
-- Update `liveLinkMetrics` atomically to prevent race conditions or empty cache states while Member 4's concurrent routing calculations are running:
+- Update `liveLinkMetrics` reactively using Zustand's reactive state update dispatcher. This ensures that React components are properly notified of link telemetry modifications, triggering seamless, selective selector-based re-renders instead of freezing the UI thread:
   ```typescript
-  // Atomic assignment prevents partial updates
-  _latest_state = snapshot;
+  // Correct reactive state update within the Zustand store definition
+  set({ liveLinkMetrics: snapshot });
   ```
 
 ### 3. Route Calculation Action
