@@ -25,6 +25,7 @@ export interface LiveLinkMetrics {
 
 interface StarGridState {
   config: UniverseConfig | null;
+  pendingConfig: UniverseConfig | null; // imported via JSON but not yet activated
   selectedOrigin: string | null;
   selectedDest: string | null;
   nlpQuery: string;
@@ -38,9 +39,13 @@ interface StarGridState {
   killedNodes: Set<string>;
   killedLinks: Set<string>;
   liveLinkMetrics: Record<string, LiveLinkMetrics>;
+  isOrbiting: boolean;
+  transmissionLogs: string[];
 
   // Actions
   setConfig: (config: UniverseConfig | null) => void;
+  setPendingConfig: (config: UniverseConfig | null) => void;
+  activatePendingConfig: () => Promise<void>;
   setSelectedOrigin: (id: string | null) => void;
   setSelectedDest: (id: string | null) => void;
   setNlpQuery: (query: string) => void;
@@ -49,6 +54,8 @@ interface StarGridState {
   setInspectedLinkId: (id: string | null) => void;
   addLog: (text: string, type?: LogMessage['type']) => void;
   setLogs: (logs: LogMessage[]) => void;
+  setIsOrbiting: (val: boolean) => void;
+  addTransmissionLog: (log: string) => void;
   toggleNodeKilled: (id: string) => Promise<void>;
   toggleLinkKilled: (from: string, to: string) => Promise<void>;
   initializeUniverse: () => Promise<void>;
@@ -59,92 +66,74 @@ interface StarGridState {
   updateLiveState: () => Promise<void>;
 }
 
-const MOCK_CONFIG: UniverseConfig = {
-  universe_metadata: {
-    speed_of_light_kms: 299792.458,
-    max_void_hop_distance_km: 50000000,
-    coordinate_scale_unit_km: 100000,
-    tower_processing_delay_ms: 10.0,
-    fiber_speed_fraction: 0.67,
-  },
-  nodes: [
-    { id: "Aegis", x: 0.0, y: 0.0, radius_km: 6371.0, active_towers: 8, atmosphere_thickness_km: 120.0, refraction_index: 1.0003, codex: 2 },
-    { id: "Boreas", x: 150.0, y: 100.0, radius_km: 3389.0, active_towers: 4, atmosphere_thickness_km: 85.0, refraction_index: 1.0520, codex: 3 },
-    { id: "Dawn", x: 350.0, y: 50.0, radius_km: 1500.0, active_towers: 6, atmosphere_thickness_km: 30.0, refraction_index: 1.0110, codex: 4 },
-    { id: "Elysium", x: 300.0, y: 350.0, radius_km: 6051.0, active_towers: 12, atmosphere_thickness_km: 250.0, refraction_index: 1.1850, codex: 5 },
-    { id: "Fenix", x: 500.0, y: -100.0, radius_km: 1200.0, active_towers: 4, atmosphere_thickness_km: 15.0, refraction_index: 1.0050, codex: 6 },
-    { id: "Caelum", x: 650.0, y: 200.0, radius_km: 58232.0, active_towers: 16, atmosphere_thickness_km: 500.0, refraction_index: 1.3210, codex: 7 },
-  ],
-};
-
-const MOCK_METRICS: Record<string, LiveLinkMetrics> = {
-  "Aegis-Boreas": {
-    link_id: "Aegis-Boreas",
-    status: "ok",
-    load_ratio: 0.12,
-    load_units: 25.0,
-    traffic_share: 0.05,
-    self_reported_latency_ms: 75.2,
-    measured_latency_ms: 75.2,
-    congestion_penalty: 0.0,
-    trust_score: 1.0,
-    targeting_risk: 0.02,
-  },
-  "Boreas-Elysium": {
-    link_id: "Boreas-Elysium",
-    status: "saturated",
-    load_ratio: 0.95,
-    load_units: 195.0,
-    traffic_share: 0.18,
-    self_reported_latency_ms: null,
-    measured_latency_ms: 500.0,
-    congestion_penalty: 450.0,
-    trust_score: 0.0,
-    targeting_risk: 0.15,
-  },
-  "Aegis-Elysium": {
-    link_id: "Aegis-Elysium",
-    status: "ok",
-    load_ratio: 0.88,
-    load_units: 178.0,
-    traffic_share: 0.12,
-    self_reported_latency_ms: 41.2,
-    measured_latency_ms: 53.6,
-    congestion_penalty: 12.4,
-    trust_score: 0.21,
-    targeting_risk: 0.08,
-  },
-  "Caelum-Elysium": {
-    link_id: "Caelum-Elysium",
-    status: "ok",
-    load_ratio: 0.65,
-    load_units: 110.0,
-    traffic_share: 0.28,
-    self_reported_latency_ms: 215.4,
-    measured_latency_ms: 300.5,
-    congestion_penalty: 85.1,
-    trust_score: 0.94,
-    targeting_risk: 0.82,
-  },
-};
-
 export const useStarGridStore = create<StarGridState>((set, get) => ({
-  config: MOCK_CONFIG,
-  selectedOrigin: 'Aegis',
-  selectedDest: 'Caelum',
+  config: null,
+  pendingConfig: null,
+  selectedOrigin: null,
+  selectedDest: null,
   nlpQuery: '',
-  payloadText: 'Hello world',
+  payloadText: '',
   activeRoute: null,
   isSimulating: false,
   packetProgress: null,
-  logs: [],
-  inspectedPlanetId: 'Aegis',
+  logs: [
+    { text: "=== RELIC RING CORE PROTOCOL CONSOLE ===", type: "info" },
+    { text: "Initialize the universe to begin routing.", type: "plain" },
+  ],
+  inspectedPlanetId: null,
   inspectedLinkId: null,
   killedNodes: new Set<string>(),
   killedLinks: new Set<string>(),
-  liveLinkMetrics: MOCK_METRICS,
+  liveLinkMetrics: {},
+  isOrbiting: true,
+  transmissionLogs: [],
 
   setConfig: (config) => set({ config }),
+
+  setPendingConfig: (pendingConfig) => {
+    set({ pendingConfig });
+    get().addLog('[IMPORT] Universe config loaded. Press ▶ Activate to apply.', 'info');
+  },
+
+  activatePendingConfig: async () => {
+    const { pendingConfig } = get();
+    if (!pendingConfig) {
+      get().addLog('[IMPORT ERROR] No pending config to activate.', 'error');
+      return;
+    }
+    try {
+      get().addLog('[IMPORT] Pushing universe config to backend...', 'plain');
+      const res = await api.updateUniverse(pendingConfig);
+      const newConfig: UniverseConfig = {
+        universe_metadata: res.metadata,
+        nodes: res.nodes,
+      };
+      set({
+        config: newConfig,
+        pendingConfig: null,
+        killedNodes: new Set(),
+        killedLinks: new Set(),
+        selectedOrigin: null,
+        selectedDest: null,
+        activeRoute: null,
+        inspectedPlanetId: res.nodes[0]?.id || null,
+      });
+      get().addLog('[IMPORT] Universe config activated successfully.', 'success');
+    } catch (err: any) {
+      // If backend update endpoint unavailable, apply locally
+      set({
+        config: pendingConfig,
+        pendingConfig: null,
+        killedNodes: new Set(),
+        killedLinks: new Set(),
+        selectedOrigin: null,
+        selectedDest: null,
+        activeRoute: null,
+        inspectedPlanetId: pendingConfig.nodes[0]?.id || null,
+      });
+      get().addLog('[IMPORT] Config activated locally (backend sync unavailable).', 'warning');
+    }
+  },
   setSelectedOrigin: (id) => set({ selectedOrigin: id, inspectedPlanetId: id }),
   setSelectedDest: (id) => set({ selectedDest: id }),
   setNlpQuery: (query) => set({ nlpQuery: query }),
@@ -153,6 +142,12 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   setInspectedLinkId: (id) => set({ inspectedLinkId: id, inspectedPlanetId: null }),
   addLog: (text, type = 'plain') => set((state) => ({ logs: [...state.logs, { text, type }] })),
   setLogs: (logs) => set({ logs }),
+  setIsOrbiting: (val) => set({ isOrbiting: val }),
+  addTransmissionLog: (log) => set((state) => {
+    const next = [...state.transmissionLogs, log];
+    if (next.length > 20) next.shift(); // keep last 20 entries
+    return { transmissionLogs: next };
+  }),
 
   initializeUniverse: async () => {
     try {
@@ -169,12 +164,15 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         config: newConfig,
         killedNodes: new Set(),
         killedLinks: new Set(),
-        inspectedPlanetId: res.nodes[0]?.id || 'Aegis',
+        selectedOrigin: null,
+        selectedDest: null,
+        activeRoute: null,
+        inspectedPlanetId: res.nodes[0]?.id || null,
       });
       get().addLog('System initialized. Core Zeta-26 configuration loaded.', 'success');
       get().addLog('Ready to route laser packets across star system legacy grid.', 'plain');
     } catch (err: any) {
-      get().addLog(`❌ FAILED TO INITIALIZE UNIVERSE: ${err.message}`, 'error');
+      get().addLog(`âŒ FAILED TO INITIALIZE UNIVERSE: ${err.message}`, 'error');
     }
   },
 
@@ -190,9 +188,9 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         config: newConfig,
         killedNodes: new Set(),
         killedLinks: new Set(),
-        selectedOrigin: 'Aegis',
-        selectedDest: 'Caelum',
-        inspectedPlanetId: res.nodes[0]?.id || 'Aegis',
+        selectedOrigin: null,
+        selectedDest: null,
+        inspectedPlanetId: res.nodes[0]?.id || null,
         inspectedLinkId: null,
         activeRoute: null,
       });
@@ -208,11 +206,12 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   },
 
   repairAll: async () => {
+    const { payloadText } = get();
     try {
       await api.resetSimulation();
       set({ killedNodes: new Set(), killedLinks: new Set() });
       get().addLog('[CHAOS ENG] All systems repaired. Entire grid is nominal.', 'success');
-      await get().calculateActiveRoute('Hello world');
+      await get().calculateActiveRoute(payloadText);
     } catch (err: any) {
       get().addLog(`[CHAOS ENG] Error repairing grid: ${err.message}`, 'error');
     }
@@ -246,7 +245,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         });
         get().addLog(`[CHAOS ENG] ALERT: Planet ${id} is offline (KILLED). Links severed.`, 'error');
       }
-      await get().calculateActiveRoute('Hello world');
+      await get().calculateActiveRoute(get().payloadText);
     } catch (err: any) {
       get().addLog(`[CHAOS ENG] Error toggling node: ${err.message}`, 'error');
     }
@@ -269,11 +268,11 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         return { killedLinks: next };
       });
       if (isCurrentlyKilled) {
-        get().addLog(`[CHAOS ENG] Link ${from} ↔ ${to} restored. Signal path online.`, 'info');
+        get().addLog(`[CHAOS ENG] Link ${from} â†” ${to} restored. Signal path online.`, 'info');
       } else {
-        get().addLog(`[CHAOS ENG] ALERT: Link ${from} ↔ ${to} SEVERED. Rerouting...`, 'error');
+        get().addLog(`[CHAOS ENG] ALERT: Link ${from} â†” ${to} SEVERED. Rerouting...`, 'error');
       }
-      await get().calculateActiveRoute('Hello world');
+      await get().calculateActiveRoute(get().payloadText);
     } catch (err: any) {
       get().addLog(`[CHAOS ENG] Error toggling link: ${err.message}`, 'error');
     }
@@ -339,45 +338,9 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   },
 
   updateLiveState: async () => {
-    // Poll metrics from backend if available or simulate them
-    // In Phase 2, we update link metrics, load ratios, and include ML predictions:
-    // mock ML values to reflect Phase 2 telemetry overlays
-    const { config } = get();
-    if (!config) return;
-    
-    const nextMetrics: Record<string, LiveLinkMetrics> = {};
-    for (const nodeA of config.nodes) {
-      for (const nodeB of config.nodes) {
-        if (nodeA.id === nodeB.id) continue;
-        const linkId = [nodeA.id, nodeB.id].sort().join('-');
-        if (nextMetrics[linkId]) continue;
-        
-        // Random live metrics for visualization
-        const loadRatio = Math.random() * 0.95;
-        const loadUnits = Math.round(loadRatio * 150);
-        const trafficShare = Math.random() * 0.3;
-        const selfReported = 15.0 + Math.random() * 20.0;
-        
-        // Calculate dynamic mock ML predictions matching Member 3 spec
-        const congestion = loadRatio > 0.05 ? Math.max(0.0, (loadRatio - 0.05) * 50.0) : 0.0;
-        const trust = loadRatio > 0.85 ? 0.3 + Math.random() * 0.2 : 0.8 + Math.random() * 0.2;
-        const risk = trafficShare > 0.25 ? 0.7 + Math.random() * 0.3 : Math.random() * 0.4;
-        
-        nextMetrics[linkId] = {
-          link_id: linkId,
-          status: loadRatio >= 0.90 ? 'saturated' : 'ok',
-          load_ratio: loadRatio,
-          load_units: loadUnits,
-          traffic_share: trafficShare,
-          self_reported_latency_ms: selfReported,
-          measured_latency_ms: selfReported + (1.0 - trust) * 20.0,
-          congestion_penalty: congestion,
-          trust_score: trust,
-          targeting_risk: risk,
-        };
-      }
-    }
-    set({ liveLinkMetrics: nextMetrics });
+    // Real backend polling will populate link metrics when Phase 2 ML API is available.
+    // No random/mock metric generation — metrics remain empty until backend provides them.
+    set({ liveLinkMetrics: {} });
   },
 
   runSimulation: async (payloadText) => {
@@ -416,8 +379,8 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           const destNode = config.nodes.find(n => n.id === selectedDest)!;
           const encodedArray = encodeToBaseX(payloadText, destNode.codex);
           get().addLog(`\n[HOP ${hopIdx + 1}] Destination reached: ${selectedDest} (Base ${destNode.codex})`, 'success');
-          get().addLog(`  ▶ [DEC] Received in Base ${destNode.codex}: [${encodedArray.join(', ')}]`, 'purple');
-          get().addLog(`  ▶ [DEC] Decoded successfully to ASCII: "${payloadText}"`, 'success');
+          get().addLog(`  â–¶ [DEC] Received in Base ${destNode.codex}: [${encodedArray.join(', ')}]`, 'purple');
+          get().addLog(`  â–¶ [DEC] Decoded successfully to ASCII: "${payloadText}"`, 'success');
           get().addLog(`\n[SUCCESS] Packet safely delivered. Total latency: ${packet.total_latency_ms.toFixed(3)} ms.`, 'success');
           set({ isSimulating: false, packetProgress: null });
           return;
@@ -448,29 +411,29 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           const originFiber = lb.fiber_exit_ms;
           const originTower = lb.src_tower_delay_ms || 0.0;
           const originTotal = originFiber + originTower;
-          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: Local Ingress → Egress Tower ${towerA}`, 'plain');
-          get().addLog(`  ▶ Subsurface fiber propagation: (+${originFiber.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  ▶ Tower switching delay: (+${originTower.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  ✓ Node transit latency (Tp): ${originTotal.toFixed(3)} ms`, 'warning');
+          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: Local Ingress â†’ Egress Tower ${towerA}`, 'plain');
+          get().addLog(`  â–¶ Subsurface fiber propagation: (+${originFiber.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  â–¶ Tower switching delay: (+${originTower.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  âœ“ Node transit latency (Tp): ${originTotal.toFixed(3)} ms`, 'warning');
         } else {
           const relayFiber = lb.fiber_exit_ms;
           const relayTower = lb.src_tower_delay_ms || 0.0;
           const relayTotal = relayFiber + relayTower;
-          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: ${srcIngressLabel} → Egress Tower ${towerA}`, 'plain');
-          get().addLog(`  ▶ Subsurface fiber ring transit: (+${relayFiber.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  ▶ Tower switching delay: (+${relayTower.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  ✓ Node transit latency (Tp): ${relayTotal.toFixed(3)} ms`, 'warning');
+          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: ${srcIngressLabel} â†’ Egress Tower ${towerA}`, 'plain');
+          get().addLog(`  â–¶ Subsurface fiber ring transit: (+${relayFiber.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  â–¶ Tower switching delay: (+${relayTower.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  âœ“ Node transit latency (Tp): ${relayTotal.toFixed(3)} ms`, 'warning');
         }
 
         const encodedPayload = encodeToBaseX(payloadText, nextPlanet.codex);
         const binStream      = serializeToBinaryStream(payloadText, nextPlanet.codex);
         const binPreview     = binStream.length > 40 ? binStream.slice(0, 40) + '...' : binStream;
 
-        get().addLog(`\n[HOP ${hopIdx + 1}] ${currentPlanetId} (Tower ${towerA}) → ${nextPlanetId} (Tower ${towerB})`, 'plain');
-        get().addLog(`  ▶ [ENC] Translate payload (ASCII → Base ${nextPlanet.codex}): [${encodedPayload.join(', ')}]`, 'purple');
-        get().addLog(`  ▶ [BIN] Serialized binary stream for laser TX: ${binPreview}`, 'info');
-        get().addLog(`  ▶ [SPACE] Egress atmosphere at ${currentPlanetId}  (+${lb.atmosphere_exit_ms.toFixed(3)} ms)`, 'info');
-        get().addLog(`  ▶ [SPACE] Void laser transit: ${hopInfo.void_distance_km.toLocaleString()} km  (+${lb.void_ms.toFixed(3)} ms)`, 'info');
+        get().addLog(`\n[HOP ${hopIdx + 1}] ${currentPlanetId} (Tower ${towerA}) â†’ ${nextPlanetId} (Tower ${towerB})`, 'plain');
+        get().addLog(`  â–¶ [ENC] Translate payload (ASCII â†’ Base ${nextPlanet.codex}): [${encodedPayload.join(', ')}]`, 'purple');
+        get().addLog(`  â–¶ [BIN] Serialized binary stream for laser TX: ${binPreview}`, 'info');
+        get().addLog(`  â–¶ [SPACE] Egress atmosphere at ${currentPlanetId}  (+${lb.atmosphere_exit_ms.toFixed(3)} ms)`, 'info');
+        get().addLog(`  â–¶ [SPACE] Void laser transit: ${hopInfo.void_distance_km.toLocaleString()} km  (+${lb.void_ms.toFixed(3)} ms)`, 'info');
 
         let p = 0;
         const duration    = 1000;
@@ -482,8 +445,8 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           p += delta;
           if (p >= 1) {
             clearInterval(progressInterval);
-            get().addLog(`  ▶ [SPACE] Ingress atmosphere at ${nextPlanetId} (+${lb.atmosphere_entry_ms.toFixed(3)} ms)`, 'info');
-            get().addLog(`  ✓ Void hop latency (Tv): ${(lb.void_ms + lb.atmosphere_exit_ms + lb.atmosphere_entry_ms).toFixed(3)} ms`, 'warning');
+            get().addLog(`  â–¶ [SPACE] Ingress atmosphere at ${nextPlanetId} (+${lb.atmosphere_entry_ms.toFixed(3)} ms)`, 'info');
+            get().addLog(`  âœ“ Void hop latency (Tv): ${(lb.void_ms + lb.atmosphere_exit_ms + lb.atmosphere_entry_ms).toFixed(3)} ms`, 'warning');
             
             hopIdx++;
             animateHop();
@@ -500,3 +463,4 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
     }
   },
 }));
+

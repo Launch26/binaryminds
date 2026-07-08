@@ -435,3 +435,42 @@ export function findShortestPath(
     hop_logs,
   };
 }
+
+export function getSystemBarycenter(nodes: Planet[]): { x: number; y: number } {
+  if (nodes.length === 0) return { x: 0, y: 0 };
+  let sumX = 0;
+  let sumY = 0;
+  for (const n of nodes) {
+    sumX += n.x;
+    sumY += n.y;
+  }
+  return { x: sumX / nodes.length, y: sumY / nodes.length };
+}
+
+export function getPlanetOrbitalPosition(
+  planet: Planet,
+  center: { x: number; y: number },
+  time: number,
+  scale: number,
+  isOrbiting: boolean
+): { x: number; y: number; z: number } {
+  if (!isOrbiting) {
+    return { x: planet.x * scale, y: planet.y * scale, z: 0 };
+  }
+  const dx = planet.x - center.x;
+  const dy = planet.y - center.y;
+  const r = Math.sqrt(dx * dx + dy * dy);
+  if (r === 0) {
+    return { x: center.x * scale, y: center.y * scale, z: 0 };
+  }
+  const phi_0 = Math.atan2(dy, dx);
+  // Speed is inversely proportional to radius to look realistic
+  const speed = 0.2 * (50 / (r + 10)); 
+  const angle = phi_0 + time * speed;
+  
+  return {
+    x: (center.x + r * Math.cos(angle)) * scale,
+    y: (center.y + r * Math.sin(angle)) * scale,
+    z: 0
+  };
+}

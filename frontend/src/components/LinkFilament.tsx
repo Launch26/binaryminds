@@ -1,52 +1,90 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import * as THREE from 'three';
+import { useStarGridStore } from '../store/starGridStore';
+import { getPlanetOrbitalPosition, getSystemBarycenter } from '../utils/math';
 
 interface LinkFilamentProps {
-  points: THREE.Vector3[];
+  fromNodeId: string;
+  toNodeId: string;
   status: 'ok' | 'saturated' | 'spoofed' | 'jammed' | string;
   isActivePath: boolean;
   isKilled: boolean;
 }
 
+const SCALE = 100000;
+
 export const LinkFilament: React.FC<LinkFilamentProps> = ({
-  points,
+  fromNodeId,
+  toNodeId,
   status,
   isActivePath,
   isKilled,
 }) => {
-  let color = 'rgba(255, 255, 255, 0.05)';
+  const lineRef = useRef<any>(null);
+  const { config, isOrbiting } = useStarGridStore();
+
+  let color = '#ffffff';
+  let opacity = 0.08;
   let lineWidth = 0.4;
   let isDashed = true;
 
   if (isKilled) {
-    color = 'rgba(255, 51, 102, 0.6)';
+    color = '#ff3366';
+    opacity = 0.6;
     lineWidth = 0.8;
     isDashed = true;
   } else if (isActivePath) {
     color = '#00f2fe';
+    opacity = 0.9;
     lineWidth = 1.0;
     isDashed = false;
   } else if (status === 'saturated') {
     color = '#ef4444';
+    opacity = 0.5;
     lineWidth = 0.6;
     isDashed = true;
   } else if (status === 'spoofed') {
     color = '#f59e0b';
+    opacity = 0.8;
     lineWidth = 0.8;
     isDashed = false;
   } else if (status === 'jammed') {
     color = '#ea580c';
+    opacity = 0.8;
     lineWidth = 0.8;
     isDashed = false;
   }
 
-  // Convert THREE.Vector3 array to flat coordinate tuple array for @react-three/drei Line
-  const ptTuples = points.map(p => [p.x, p.y, p.z] as [number, number, number]);
+  useFrame((state) => {
+    if (!config || !lineRef.current) return;
+    const center = getSystemBarycenter(config.nodes);
+    const t = state.clock.getElapsedTime();
+
+    const fromPlanet = config.nodes.find(n => n.id === fromNodeId);
+    const toPlanet = config.nodes.find(n => n.id === toNodeId);
+
+    if (fromPlanet && toPlanet) {
+      const fromPos = getPlanetOrbitalPosition(fromPlanet, center, t, SCALE, isOrbiting);
+      const toPos = getPlanetOrbitalPosition(toPlanet, center, t, SCALE, isOrbiting);
+
+      const positionsArray = [fromPos.x, fromPos.y, fromPos.z, toPos.x, toPos.y, toPos.z];
+      if (lineRef.current.geometry && typeof lineRef.current.geometry.setPositions === 'function') {
+        lineRef.current.geometry.setPositions(positionsArray);
+      }
+    }
+  });
+
+  // Provide initial dummy points for first-frame rendering
+  const dummyPoints: [number, number, number][] = [
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
 
   return (
     <Line
-      points={ptTuples}
+      ref={lineRef}
+      points={dummyPoints}
       color={color}
       lineWidth={lineWidth}
       dashed={isDashed}
@@ -54,7 +92,7 @@ export const LinkFilament: React.FC<LinkFilamentProps> = ({
       gapSize={300000}
       dashSize={500000}
       transparent
-      opacity={0.65}
+      opacity={opacity}
     />
   );
 };
