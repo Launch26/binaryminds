@@ -25,34 +25,34 @@ export const LinkFilament: React.FC<LinkFilamentProps> = ({
   const { config, isOrbiting } = useStarGridStore();
 
   let color = '#ffffff';
-  let opacity = 0.08;
-  let lineWidth = 0.4;
+  let opacity = 0.22;
+  let lineWidth = 0.65;
   let isDashed = true;
 
   if (isKilled) {
     color = '#ff3366';
-    opacity = 0.6;
-    lineWidth = 0.8;
+    opacity = 0.75;
+    lineWidth = 1.2;
     isDashed = true;
   } else if (isActivePath) {
     color = '#00f2fe';
-    opacity = 0.9;
-    lineWidth = 1.0;
+    opacity = 1.0;
+    lineWidth = 2.2;
     isDashed = false;
   } else if (status === 'saturated') {
     color = '#ef4444';
-    opacity = 0.5;
-    lineWidth = 0.6;
+    opacity = 0.65;
+    lineWidth = 1.0;
     isDashed = true;
   } else if (status === 'spoofed') {
     color = '#f59e0b';
-    opacity = 0.8;
-    lineWidth = 0.8;
+    opacity = 0.9;
+    lineWidth = 1.4;
     isDashed = false;
   } else if (status === 'jammed') {
     color = '#ea580c';
-    opacity = 0.8;
-    lineWidth = 0.8;
+    opacity = 0.9;
+    lineWidth = 1.4;
     isDashed = false;
   }
 

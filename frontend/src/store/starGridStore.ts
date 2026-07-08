@@ -86,7 +86,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   killedNodes: new Set<string>(),
   killedLinks: new Set<string>(),
   liveLinkMetrics: {},
-  isOrbiting: true,
+  isOrbiting: false,
   transmissionLogs: [],
   manualSelectMode: false,
 

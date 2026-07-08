@@ -105,52 +105,6 @@ function StarGridCanvas() {
       <ambientLight intensity={0.4} />
       <pointLight position={[100000000, 100000000, 100000000]} intensity={1.5} />
 
-      {/* Background Visual Grid Helper */}
-      <gridHelper
-        args={[150000000, 30, '#1e293b', '#0f172a']}
-        rotation={[Math.PI / 2, 0, 0]}
-        position={[0, 0, -100000]}
-      />
-
-      {/* Central Glowing Sun Node */}
-      {config && (() => {
-        const center = getSystemBarycenter(config.nodes);
-        return (
-          <mesh position={[center.x * SCALE, center.y * SCALE, 0]}>
-            <sphereGeometry args={[2000000, 32, 32]} />
-            <meshBasicMaterial color="#ffd000" />
-            <mesh>
-              <sphereGeometry args={[2800000, 32, 32]} />
-              <meshBasicMaterial color="#ff7700" transparent opacity={0.25} wireframe />
-            </mesh>
-            <pointLight distance={100000000} intensity={2.0} color="#ffd000" />
-          </mesh>
-        );
-      })()}
-
-      {/* Orbit guides around central Sun */}
-      {isOrbiting && config?.nodes.map((node) => {
-        const center = getSystemBarycenter(config.nodes);
-        const dx = node.x - center.x;
-        const dy = node.y - center.y;
-        const r = Math.sqrt(dx * dx + dy * dy);
-        if (r === 0) return null;
-        return (
-          <Circle
-            key={`orbit-${node.id}`}
-            args={[r * SCALE, 128]}
-            position={[center.x * SCALE, center.y * SCALE, -50000]}
-          >
-            <meshBasicMaterial
-              color="#00f2fe"
-              wireframe
-              transparent
-              opacity={0.08}
-            />
-          </Circle>
-        );
-      })}
-
       {/* Render Interplanetary Links */}
       {links.map((link) => {
         const metrics = liveLinkMetrics[link.id];
@@ -299,20 +253,6 @@ export function StarMap() {
 
   return (
     <div className="glass-panel flex flex-col relative w-full border border-solid p-6 overflow-hidden map-container flex-grow h-full">
-      {/* Absolute HUD toggle for Orbit vs Tactical */}
-      <div className="absolute top-8 left-8 z-10 flex gap-2">
-        <button
-          onClick={() => setIsOrbiting(!isOrbiting)}
-          className={`font-mono text-[9px] uppercase font-bold tracking-wider px-2.5 py-1.5 rounded border transition-all ${
-            isOrbiting
-              ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300 shadow-[0_0_10px_rgba(0,242,254,0.3)]'
-              : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          {isOrbiting ? '● Orbit in Motion' : '○ Tactical Alignment'}
-        </button>
-      </div>
-
       {/* Absolute HUD Top-Left Card: Selected planet info card */}
       {inspectedPlanetId && config && (() => {
         const planet = config.nodes.find(n => n.id === inspectedPlanetId);
