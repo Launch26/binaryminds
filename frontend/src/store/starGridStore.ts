@@ -28,6 +28,7 @@ interface StarGridState {
   selectedOrigin: string | null;
   selectedDest: string | null;
   nlpQuery: string;
+  payloadText: string;
   activeRoute: RouteResult | null;
   isSimulating: boolean;
   packetProgress: { currentHopIndex: number; progress: number } | null;
@@ -43,6 +44,7 @@ interface StarGridState {
   setSelectedOrigin: (id: string | null) => void;
   setSelectedDest: (id: string | null) => void;
   setNlpQuery: (query: string) => void;
+  setPayloadText: (text: string) => void;
   setInspectedPlanetId: (id: string | null) => void;
   setInspectedLinkId: (id: string | null) => void;
   addLog: (text: string, type?: LogMessage['type']) => void;
@@ -131,6 +133,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   selectedOrigin: 'Aegis',
   selectedDest: 'Caelum',
   nlpQuery: '',
+  payloadText: 'Hello world',
   activeRoute: null,
   isSimulating: false,
   packetProgress: null,
@@ -145,6 +148,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   setSelectedOrigin: (id) => set({ selectedOrigin: id, inspectedPlanetId: id }),
   setSelectedDest: (id) => set({ selectedDest: id }),
   setNlpQuery: (query) => set({ nlpQuery: query }),
+  setPayloadText: (text) => set({ payloadText: text }),
   setInspectedPlanetId: (id) => set({ inspectedPlanetId: id, inspectedLinkId: null }),
   setInspectedLinkId: (id) => set({ inspectedLinkId: id, inspectedPlanetId: null }),
   addLog: (text, type = 'plain') => set((state) => ({ logs: [...state.logs, { text, type }] })),

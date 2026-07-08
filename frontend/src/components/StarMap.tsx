@@ -3,6 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls, Line, Html, Circle } from '@react-three/drei';
 import * as THREE from 'three';
 import { useStarGridStore } from '../store/starGridStore';
+import { PlanetMesh } from './PlanetMesh';
+import { LinkFilament } from './LinkFilament';
 
 const SCALE = 100000; // coordinate_scale_unit_km
 
@@ -123,38 +125,8 @@ function StarGridCanvas() {
       {/* Render Interplanetary Links */}
       {links.map((link) => {
         const metrics = liveLinkMetrics[link.id];
-        const isSaturated = metrics?.status === 'saturated' || metrics?.load_ratio >= 0.90;
         const isSpoofed = metrics?.trust_score !== undefined && metrics.trust_score < 0.40;
         const isJammedTarget = metrics?.targeting_risk !== undefined && metrics.targeting_risk > 0.60;
-
-        // Visual Treatment
-        let color = 'rgba(255, 255, 255, 0.05)';
-        let lineWidth = 0.4;
-        let isDashed = true;
-
-        if (link.isLinkKilled) {
-          color = 'rgba(255, 51, 102, 0.6)';
-          lineWidth = 0.8;
-          isDashed = true;
-        } else if (link.isActive) {
-          color = link.isKilled ? 'rgba(255, 51, 102, 0.9)' : 'rgba(0, 242, 254, 0.9)';
-          lineWidth = 1.0;
-          isDashed = false;
-        } else if (isSaturated) {
-          color = 'rgba(239, 68, 68, 0.5)';
-          lineWidth = 0.6;
-          isDashed = true;
-        } else if (isSpoofed) {
-          color = 'rgba(245, 158, 11, 0.6)';
-          lineWidth = 0.8;
-          isDashed = false;
-        } else if (isJammedTarget) {
-          color = 'rgba(234, 88, 12, 0.6)';
-          lineWidth = 0.8;
-          isDashed = false;
-        }
-
-        const isInspected = inspectedLinkId === link.id;
 
         return (
           <group key={link.id}>
@@ -176,16 +148,11 @@ function StarGridCanvas() {
               }}
             />
             {/* Actual visual laser line */}
-            <Line
+            <LinkFilament
               points={link.points}
-              lineWidth={isInspected ? lineWidth + 0.8 : lineWidth}
-              color={color}
-              dashed={isDashed}
-              dashScale={100000}
-              gapSize={300000}
-              dashSize={500000}
-              transparent
-              opacity={0.65}
+              status={metrics?.status || 'ok'}
+              isActivePath={link.isActive}
+              isKilled={link.isLinkKilled}
             />
 
             {/* Tactical Badges on Links */}
@@ -216,96 +183,41 @@ function StarGridCanvas() {
 
       {/* Render Planetary Node Meshes */}
       {config?.nodes.map((planet) => {
-        const pos = getPlanetPos(planet.x, planet.y);
         const baseColor = getPlanetBaseColor(planet.id);
         const isOrigin = selectedOrigin === planet.id;
         const isDest = selectedDest === planet.id;
         const isKilled = killedNodes.has(planet.id);
         const isInspected = inspectedPlanetId === planet.id;
 
-        // Visual radius scaling
-        const visualRadius = planet.radius_km * 250;
-
-        let strokeColor = 'rgba(255,255,255,0.2)';
-        if (isOrigin) strokeColor = '#00f2fe';
-        else if (isDest) strokeColor = '#05ffb0';
-        else if (isKilled) strokeColor = '#ef4444';
-        else if (isInspected) strokeColor = '#a855f7';
-
         return (
-          <group key={planet.id} position={pos}>
-            {/* Visual Planet Sphere */}
-            <mesh
-              onClick={(e) => {
-                e.stopPropagation();
-                setInspectedPlanetId(planet.id);
-                // Cycle selection logic
-                if (selectedOrigin === planet.id) setSelectedOrigin(null);
-                else if (selectedDest === planet.id) setSelectedDest(null);
-                else if (!selectedOrigin) setSelectedOrigin(planet.id);
-                else if (!selectedDest) setSelectedDest(planet.id);
-                else {
-                  setSelectedOrigin(planet.id);
-                  setSelectedDest(null);
-                }
-              }}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                toggleNodeKilled(planet.id);
-              }}
-            >
-              <sphereGeometry args={[visualRadius, 32, 32]} />
-              <meshStandardMaterial
-                color={isKilled ? '#ef4444' : baseColor}
-                emissive={isKilled ? '#4b0c0c' : baseColor}
-                emissiveIntensity={isInspected ? 0.8 : 0.3}
-                roughness={0.2}
-                metalness={0.1}
-              />
-            </mesh>
-
-            {/* Perimeter Glow Ring */}
-            <Circle args={[visualRadius * 1.3, 64]}>
-              <meshBasicMaterial
-                color={strokeColor}
-                wireframe
-                transparent
-                opacity={0.3}
-              />
-            </Circle>
-
-            {/* Procedural Perimeter Tower Rings */}
-            {Array.from({ length: planet.active_towers }).map((_, tIdx) => {
-              const theta = Math.PI / 2 - (2 * Math.PI * tIdx) / planet.active_towers;
-              const tX = (visualRadius * 1.1) * Math.cos(theta);
-              const tY = (visualRadius * 1.1) * Math.sin(theta);
-
-              return (
-                <mesh key={tIdx} position={[tX, tY, 0]}>
-                  <boxGeometry args={[visualRadius * 0.1, visualRadius * 0.1, visualRadius * 0.2]} />
-                  <meshBasicMaterial color="#00f2fe" />
-                </mesh>
-              );
-            })}
-
-            {/* Floating Planet Label */}
-            <Html position={[0, -visualRadius * 1.8, 0]} center>
-              <div className="select-none flex flex-col items-center">
-                <span
-                  className="font-mono text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded border bg-slate-950/80"
-                  style={{
-                    color: baseColor,
-                    borderColor: isInspected ? baseColor : 'transparent',
-                  }}
-                >
-                  {planet.id}
-                </span>
-                {isOrigin && <span className="text-[9px] text-cyan-400 font-mono font-bold mt-0.5">ORIGIN</span>}
-                {isDest && <span className="text-[9px] text-emerald-400 font-mono font-bold mt-0.5">DEST</span>}
-                {isKilled && <span className="text-[9px] text-red-500 font-mono font-bold mt-0.5">OFFLINE</span>}
-              </div>
-            </Html>
-          </group>
+          <PlanetMesh
+            key={planet.id}
+            planetId={planet.id}
+            x={planet.x}
+            y={planet.y}
+            radiusKm={planet.radius_km}
+            activeTowers={planet.active_towers}
+            atmosphereThicknessKm={planet.atmosphere_thickness_km}
+            baseColor={baseColor}
+            isOrigin={isOrigin}
+            isDest={isDest}
+            isKilled={isKilled}
+            isInspected={isInspected}
+            onSelect={() => {
+              setInspectedPlanetId(planet.id);
+              if (selectedOrigin === planet.id) setSelectedOrigin(null);
+              else if (selectedDest === planet.id) setSelectedDest(null);
+              else if (!selectedOrigin) setSelectedOrigin(planet.id);
+              else if (!selectedDest) setSelectedDest(planet.id);
+              else {
+                setSelectedOrigin(planet.id);
+                setSelectedDest(null);
+              }
+            }}
+            onToggleKilled={() => {
+              toggleNodeKilled(planet.id);
+            }}
+          />
         );
       })}
 
