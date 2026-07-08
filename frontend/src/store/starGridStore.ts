@@ -106,6 +106,9 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
     try {
       get().addLog('[IMPORT] Pushing universe config to backend...', 'plain');
       const res = await api.updateUniverse(pendingConfig);
+      try {
+        await api.resetSimulation();
+      } catch (e) {}
       const newConfig: UniverseConfig = {
         universe_metadata: res.metadata,
         nodes: res.nodes,
@@ -155,6 +158,9 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
     try {
       get().addLog('Connecting to tactical star grid backend...', 'plain');
       const res = await api.initializeUniverse();
+      try {
+        await api.resetSimulation();
+      } catch (e) {}
       
       const newConfig: UniverseConfig = {
         universe_metadata: res.metadata,
