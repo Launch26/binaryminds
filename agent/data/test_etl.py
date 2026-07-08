@@ -24,10 +24,10 @@ def test_etl_shapes():
     assert df_i["jammed_flag"].dtype in (int, 'int32', 'int64'), "Jammed flag must be an integer type"
 
     # 4. Congestion Features
-    X_c, y_c, _ = build_congestion_features()
+    X_c, y_c = build_congestion_features("challenge/universe-config.json")
     print("Congestion features X shape:", X_c.shape)
     print("Congestion target y shape:", y_c.shape)
-    assert not y_c.isna().any(), "Target observed_latency_ms contains NaN values! Latency dropping bug is NOT fixed."
+    assert not y_c.isna().any(), "Target congestion_penalty contains NaN values! Latency dropping bug is NOT fixed."
 
     # 5. Trust Features
     X_t, y_t = build_trust_features()
