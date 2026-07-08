@@ -129,28 +129,28 @@ function StarGridCanvas() {
 
         // Visual Treatment
         let color = 'rgba(255,255,255,0.08)';
-        let lineWidth = 1;
+        let lineWidth = 0.5;
         let isDashed = true;
 
         if (link.isLinkKilled) {
           color = '#ff3366';
-          lineWidth = 2.5;
+          lineWidth = 1.5;
           isDashed = true;
         } else if (link.isActive) {
           color = link.isKilled ? '#ff3366' : '#00f2fe';
-          lineWidth = 4;
+          lineWidth = 2;
           isDashed = false;
         } else if (isSaturated) {
           color = '#ef4444';
-          lineWidth = 2;
+          lineWidth = 1;
           isDashed = true;
         } else if (isSpoofed) {
           color = '#f59e0b';
-          lineWidth = 3;
+          lineWidth = 1.5;
           isDashed = false;
         } else if (isJammedTarget) {
           color = '#ea580c';
-          lineWidth = 3;
+          lineWidth = 1.5;
           isDashed = false;
         }
 
@@ -345,7 +345,7 @@ export function StarMap() {
 
   return (
     <div className="glass-panel flex flex-col relative w-full border border-solid p-6 overflow-hidden map-container flex-grow h-full">
-      <div className="bg-[#030509] rounded-lg border border-solid border-[#00f2fe]/10 overflow-hidden relative flex-grow h-[470px]">
+      <div className="bg-[#030509] rounded-lg border border-solid border-[#00f2fe]/10 overflow-hidden relative flex-grow h-[650px]">
         <Canvas
           camera={{
             position: [0, 0, 80000000],
