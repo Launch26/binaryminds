@@ -82,31 +82,23 @@ from agent import config
 def load_traffic() -> pd.DataFrame:
     """
     Load link_traffic_history.csv.
-    - Drop rows where observed_latency_ms is null (saturated ticks).
-    - Flag saturation based on SATURATION_LOAD_RATIO threshold.
+    - Flag saturation based on status column.
     """
     df = pd.read_csv(config.CSV_TRAFFIC)
     df["is_saturated"] = df["status"] == "saturated"
-    # Keep null latency rows as training signal for the saturation boundary
     return df
 
 def load_telemetry() -> pd.DataFrame:
     """
     Load link_telemetry.csv.
-    - Compute latency_drift: absolute difference between self-reported and ground-truth.
-    - High drift = Chimera is spoofing this link.
     """
     df = pd.read_csv(config.CSV_TELEMETRY)
-    df["latency_drift"] = (
-        df["self_reported_latency_ms"] - df["measured_latency_ms"]
-    ).abs()
     return df
 
 def load_incidents() -> pd.DataFrame:
     """
     Load link_incident_history.csv.
     - Convert jammed_flag to integer (1 = jammed, 0 = safe).
-    - Traffic share is the primary targeting predictor.
     """
     df = pd.read_csv(config.CSV_INCIDENTS)
     df["jammed_flag"] = df["jammed_flag"].astype(int)
@@ -118,50 +110,61 @@ def load_incidents() -> pd.DataFrame:
 ```python
 import pandas as pd
 from agent.data.etl import load_traffic, load_telemetry, load_incidents
+from agent.models.csv_loader import compute_physical_baselines
 
-def build_congestion_features() -> pd.DataFrame:
+def build_congestion_features(universe_config_path: str):
     """
     Feature set for the Congestion Predictor model.
-    
-    Features (X):  load_ratio, load_units
-    Target   (y):  observed_latency_ms  (regression)
-                   is_saturated         (classification — saturation prediction)
+    Subtracts the base physical latency to predict ONLY the artificial congestion penalty.
     """
     df = load_traffic()
-    # Training rows: only non-saturated ticks for regression target
-    df_regression = df[~df["is_saturated"]].copy()
-    X = df_regression[["load_ratio", "load_units"]]
-    y = df_regression["observed_latency_ms"]
-    return X, y, df  # full df also returned for saturation model
+    baselines = compute_physical_baselines(universe_config_path)
+    df["base_physical"] = df["link_id"].map(baselines)
 
-def build_trust_features() -> pd.DataFrame:
+    # Exclude saturated links and rows missing observed latency or base metadata
+    df_clean = df[~df["is_saturated"]].dropna(subset=["observed_latency_ms", "base_physical"])
+
+    # Calculate true congestion penalty: observed minus base physical latency
+    df_clean["congestion_penalty"] = df_clean["observed_latency_ms"] - df_clean["base_physical"]
+    df_clean["congestion_penalty"] = df_clean["congestion_penalty"].clip(lower=0.0)
+
+    X = df_clean[["load_ratio", "load_units"]]
+    y = df_clean["congestion_penalty"]
+    return X, y
+
+def build_trust_features():
     """
     Feature set for the Trust Scorer model.
-    
-    Features (X):  latency_drift, self_reported_latency_ms
-    Target   (y):  trust_score = 1 - normalized(latency_drift)
-                   (no direct label — trust is derived from drift magnitude)
+    Merges telemetry and traffic history on [link_id, tick] to resolve feature overlaps
+    where a low self-reported latency requires context on current traffic load.
     """
-    df = load_telemetry()
-    # Normalize drift to [0, 1] then invert for trust score
-    max_drift = df["latency_drift"].quantile(0.99)   # cap outliers
-    df["latency_drift_norm"] = (df["latency_drift"] / max_drift).clip(0, 1)
-    df["trust_label"] = 1.0 - df["latency_drift_norm"]
-    
-    X = df[["latency_drift", "self_reported_latency_ms"]]
-    y = df["trust_label"]
+    df_tel = load_telemetry()
+    df_traf = load_traffic()
+
+    # Merge on link_id and tick to expose current traffic loads
+    df = pd.merge(df_tel, df_traf, on=["link_id", "tick"], how="inner")
+
+    # Compute ground-truth drift and generate labels (used for training target only)
+    df["true_drift"] = (df["self_reported_latency_ms"] - df["measured_latency_ms"]).abs()
+    max_drift = df["true_drift"].quantile(0.99)
+    df["true_drift_norm"] = (df["true_drift"] / max_drift).clip(0, 1)
+    df["trust_label"] = 1.0 - df["true_drift_norm"]
+
+    df_clean = df.dropna(subset=["load_ratio", "load_units", "self_reported_latency_ms", "trust_label"])
+
+    X = df_clean[["load_ratio", "load_units", "self_reported_latency_ms"]]
+    y = df_clean["trust_label"]
     return X, y
 
 def build_targeting_features() -> pd.DataFrame:
     """
     Feature set for the Targeting Risk Tracker model.
-    
-    Features (X):  traffic_share, rolling_share_mean (per link, last N ticks)
-    Target   (y):  jammed_flag (binary 0/1)
     """
     df = load_incidents()
+    # Chronological sort of dataset to avoid sequence-breaking during rolling calculation
+    df = df.sort_values(["link_id", "tick"]).reset_index(drop=True)
+    
     # Rolling average traffic share per link (window = 5 ticks)
-    df = df.sort_values(["link_id", "tick"])
     df["rolling_share"] = (
         df.groupby("link_id")["traffic_share"]
           .transform(lambda x: x.rolling(5, min_periods=1).mean())
@@ -199,7 +202,8 @@ from agent.schemas import LiveLinkState
 _latest_state: Dict[str, LiveLinkState] = {}
 
 async def _fetch_state(client: httpx.AsyncClient) -> None:
-    """Fetch /state from Chimera API and update the in-memory cache."""
+    """Fetch /state from Chimera API and update the in-memory cache atomically."""
+    global _latest_state
     headers = {"X-Team-Key": config.API_KEY}
     try:
         response = await client.get(
@@ -215,8 +219,8 @@ async def _fetch_state(client: httpx.AsyncClient) -> None:
             link = LiveLinkState(**raw_link)
             snapshot[link.link_id] = link
 
-        _latest_state.clear()
-        _latest_state.update(snapshot)
+        # Atomic assignment to avoid race conditions with concurrent routing requests
+        _latest_state = snapshot
 
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 401:
@@ -282,18 +286,17 @@ asyncio.create_task(start_polling())
 
 ## Interface Contracts
 
-### For Member 3 (optional — they also have their own CSV loader)
+### For Member 3 (offline ETL inputs)
 
 ```python
-# Member 3 may call these, but does not need to.
-# Their own agent/models/csv_loader.py is the fallback.
 from agent.data.features import (
     build_congestion_features,
     build_trust_features,
     build_targeting_features,
 )
 
-X_cong, y_cong = build_congestion_features()
+# Align features with the exact signatures expected by Member 3
+X_cong, y_cong = build_congestion_features("challenge/universe-config.json")
 X_trust, y_trust = build_trust_features()
 X_risk, y_risk   = build_targeting_features()
 ```
@@ -327,14 +330,16 @@ print("Saturated rows:", df_t["is_saturated"].sum())
 
 df_m = load_telemetry()
 print("Telemetry rows:", len(df_m))
-print("Mean drift:", df_m["latency_drift"].mean())
 
 df_i = load_incidents()
 print("Incident rows:", len(df_i))
 print("Jammed events:", df_i["jammed_flag"].sum())
 
-X_c, y_c, _ = build_congestion_features()
+X_c, y_c = build_congestion_features("challenge/universe-config.json")
 print("Congestion features shape:", X_c.shape)
+
+X_t, y_t = build_trust_features()
+print("Trust features shape:", X_t.shape)
 ```
 
 ### Test Live API (online)
@@ -370,11 +375,12 @@ asyncio.run(test())
 
 ## Commit Checklist
 
-- [ ] `etl.py` — all three CSVs load without errors
-- [ ] `etl.py` — `latency_drift` computed in telemetry loader
-- [ ] `etl.py` — `jammed_flag` cast to int in incidents loader
-- [ ] `features.py` — congestion, trust, targeting feature vectors built correctly
-- [ ] `api_client.py` — async polling works, caches state in `_latest_state`
-- [ ] `api_client.py` — `is_link_available()` correctly handles `null` and `"saturated"` cases
-- [ ] `api_client.py` — 401 error raises a clear RuntimeError
-- [ ] Test script confirms ETL shapes and API connectivity
+- [x] `etl.py` — all three CSVs load without errors
+- [x] `etl.py` — `jammed_flag` cast to int in incidents loader
+- [x] `features.py` — congestion, trust, targeting feature vectors built correctly
+- [x] `features.py` — congestion feature alignment: isolates congestion penalty using physical baseline calculations
+- [x] `features.py` — trust feature alignment: eliminates drift blindspot by training on load_ratio, load_units, and self_reported_latency_ms
+- [x] `api_client.py` — async polling works, caches state atomically in `_latest_state` to prevent thread/async race conditions
+- [x] `api_client.py` — `is_link_available()` correctly handles `null` and `"saturated"` cases
+- [x] `api_client.py` — 401 error raises a clear RuntimeError
+- [x] Test script confirms ETL shapes and API connectivity
