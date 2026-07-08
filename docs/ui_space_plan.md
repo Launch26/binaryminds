@@ -77,34 +77,38 @@ Planet meshes and their integrated tower rings are rendered procedurally on the 
                   [Tower 2] (240 deg)
 ```
 
-### 3.1 Angular Perimeter Tower Placement
-Towers are spaced evenly along the outer boundary (radius) of each planet circle. Let:
-- $(x_p, y_p, 0)$ be the center coordinates of planet $P$.
-- $R$ be the radius of planet $P$.
+### 3.1 Angular Perimeter Tower Placement (Unified Scale Space)
+Planet centers $(x_p, y_p)$ from `universe-config.json` are defined in abstract map coordinates, whereas the planetary radii ($R$) and atmosphere thicknesses are defined in kilometers. Adding them directly ($x_t = x_p + R \cdot \cos(\theta)$) leads to severe unit mixing bugs: the scale factor is extremely large ($100,000$ km per abstract map unit), causing overlapping planet meshes or pushing towers entirely out of orbit.
+
+To resolve this, the 3D viewport coordinates are mapped entirely to a unified **True Kilometer Scale**. Let:
+- $(x_p, y_p)$ be the abstract coordinates of planet $P$.
+- $S$ be the coordinate scale factor (`coordinate_scale_unit_km` from metadata, e.g., $100,000$).
+- $R$ be the physical radius of planet $P$ in kilometers.
 - $N$ be the total number of towers configured for $P$.
 - $t \in \{0, 1, \dots, N-1\}$ be the index of a specific tower.
 
-The coordinates for tower $t$ are calculated as:
+First, the abstract planet center is scaled to True Kilometer Space:
+$$x_{p,\text{km}} = x_p \cdot S$$
+$$y_{p,\text{km}} = y_p \cdot S$$
 
+Next, tower $t$'s positions are computed procedurally along the physical boundary (radius) using uniform angular steps offset to start clockwise from the top vertical axis (positive Y-axis):
 $$\theta_t = \frac{\pi}{2} - \frac{2\pi \cdot t}{N}$$
-
-$$x_t = x_p + R \cdot \cos(\theta_t)$$
-
-$$y_t = y_p + R \cdot \sin(\theta_t)$$
-
+$$x_t = x_{p,\text{km}} + R \cdot \cos(\theta_t)$$
+$$y_t = y_{p,\text{km}} + R \cdot \sin(\theta_t)$$
 $$z_t = 0$$
 
-*Note: The offset of $\frac{\pi}{2}$ puts Tower 0 directly at the top vertical axis (positive Y-axis), stepping clockwise.*
+This scaling conversion prevents overlapping visual meshes and ensures that the procedurally rendered tower ring remains perfectly locked onto the visual perimeter surface of the planet mesh.
 
-### 3.2 Inter-Planetary Laser Path Tracing
+### 3.2 Scale-Aware Laser Path Tracing
 For a link between planet $A$ and planet $B$:
-1. The frontend calculates all possible coordinate combinations between towers $\{t_A\}$ on planet $A$ and $\{t_B\}$ on planet $B$.
-2. The closest pair $(t_A, t_B)$ is selected to host the laser bridge.
+1. The frontend calculates all possible coordinate combinations between towers $\{t_A\}$ on planet $A$ and $\{t_B\}$ on planet $B$. **Crucially, all tower coordinates must be converted into the same True Kilometer Scale space before computing spatial distances.**
+2. The closest pair $(t_A, t_B)$ is selected by finding the minimum Euclidean distance in this scaled metric space:
+   $$D = \sqrt{(x_{t_A} - x_{t_B})^2 + (y_{t_A} - y_{t_B})^2}$$
 3. The laser line is rendered in R3F using:
    ```tsx
    <Line points={[[x_ta, y_ta, 0], [x_tb, y_tb, 0]]} color={getLinkColor(status)} lineWidth={2} />
    ```
-4. For internal transit, fiber cables are drawn as curved quadratic Bezier paths matching the planet's radius, connecting ingress and egress towers.
+4. For internal transit, fiber cables are drawn as curved quadratic Bezier paths matching the planet's physical radius $R$, connecting ingress and egress towers in True Kilometer Space.
 
 ---
 
@@ -178,6 +182,7 @@ Selected links display a split evaluation grid:
 - [ ] **Real-Time Data Sync**: Verify Zustand store updates telemetry metrics from the backend `/state` endpoint without causing page freezes.
 - [ ] **Coplanar 3D Geometry**: Confirm nodes are aligned to `Z = 0` while allowing camera orbit adjustments.
 - [ ] **Procedural Tower Placement**: Verify that towers are drawn on the perimeter of planet circles, starting at the top vertical axis and numbering clockwise.
+- [ ] **Scale-Aware Coordinate Resolution**: Confirm planet centers are scaled by `coordinate_scale_unit_km` before adding physical radii and placing towers.
 - [ ] **Threat Highlight Rendering**:
   - [ ] Confirmed red-dashed animations on links with `load_ratio >= 0.90`.
   - [ ] Confirmed yellow alert indicators on spoofed links.
