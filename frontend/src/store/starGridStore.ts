@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { api } from '../utils/api';
 import type { UniverseConfig, RouteResult } from '../utils/math';
+import { findClosestTowerPair, serializeToBinaryStream, encodeToBaseX } from '../utils/math';
 import type { SimulationStateResponse, Packet } from '../utils/api';
 
 export interface LogMessage {
@@ -218,7 +219,6 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
       });
 
       // Calculate matching exit/entry tower details client-side like App.tsx did
-      const { findClosestTowerPair, serializeToBinaryStream } = await import('../utils/math');
       const scale = config.universe_metadata.coordinate_scale_unit_km || 100000;
 
       const frontendHopLogs = res.hops.map((hop, idx) => {
@@ -338,7 +338,6 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
       set({ packetProgress: { currentHopIndex: 0, progress: 0 } });
 
       const animateHop = () => {
-        const { encodeToBaseX, serializeToBinaryStream, findClosestTowerPair } = require('../utils/math');
         
         if (hopIdx >= path.length - 1) {
           const destNode = config.nodes.find(n => n.id === selectedDest)!;
