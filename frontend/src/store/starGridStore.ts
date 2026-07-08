@@ -57,8 +57,77 @@ interface StarGridState {
   updateLiveState: () => Promise<void>;
 }
 
+const MOCK_CONFIG: UniverseConfig = {
+  universe_metadata: {
+    speed_of_light_kms: 299792.458,
+    max_void_hop_distance_km: 50000000,
+    coordinate_scale_unit_km: 100000,
+    tower_processing_delay_ms: 10.0,
+    fiber_speed_fraction: 0.67,
+  },
+  nodes: [
+    { id: "Aegis", x: 0.0, y: 0.0, radius_km: 6371.0, active_towers: 8, atmosphere_thickness_km: 120.0, refraction_index: 1.0003, codex: 2 },
+    { id: "Boreas", x: 150.0, y: 100.0, radius_km: 3389.0, active_towers: 4, atmosphere_thickness_km: 85.0, refraction_index: 1.0520, codex: 3 },
+    { id: "Dawn", x: 350.0, y: 50.0, radius_km: 1500.0, active_towers: 6, atmosphere_thickness_km: 30.0, refraction_index: 1.0110, codex: 4 },
+    { id: "Elysium", x: 300.0, y: 350.0, radius_km: 6051.0, active_towers: 12, atmosphere_thickness_km: 250.0, refraction_index: 1.1850, codex: 5 },
+    { id: "Fenix", x: 500.0, y: -100.0, radius_km: 1200.0, active_towers: 4, atmosphere_thickness_km: 15.0, refraction_index: 1.0050, codex: 6 },
+    { id: "Caelum", x: 650.0, y: 200.0, radius_km: 58232.0, active_towers: 16, atmosphere_thickness_km: 500.0, refraction_index: 1.3210, codex: 7 },
+  ],
+};
+
+const MOCK_METRICS: Record<string, LiveLinkMetrics> = {
+  "Aegis-Boreas": {
+    link_id: "Aegis-Boreas",
+    status: "ok",
+    load_ratio: 0.12,
+    load_units: 25.0,
+    traffic_share: 0.05,
+    self_reported_latency_ms: 75.2,
+    measured_latency_ms: 75.2,
+    congestion_penalty: 0.0,
+    trust_score: 1.0,
+    targeting_risk: 0.02,
+  },
+  "Boreas-Elysium": {
+    link_id: "Boreas-Elysium",
+    status: "saturated",
+    load_ratio: 0.95,
+    load_units: 195.0,
+    traffic_share: 0.18,
+    self_reported_latency_ms: null,
+    measured_latency_ms: 500.0,
+    congestion_penalty: 450.0,
+    trust_score: 0.0,
+    targeting_risk: 0.15,
+  },
+  "Aegis-Elysium": {
+    link_id: "Aegis-Elysium",
+    status: "ok",
+    load_ratio: 0.88,
+    load_units: 178.0,
+    traffic_share: 0.12,
+    self_reported_latency_ms: 41.2,
+    measured_latency_ms: 53.6,
+    congestion_penalty: 12.4,
+    trust_score: 0.21,
+    targeting_risk: 0.08,
+  },
+  "Caelum-Elysium": {
+    link_id: "Caelum-Elysium",
+    status: "ok",
+    load_ratio: 0.65,
+    load_units: 110.0,
+    traffic_share: 0.28,
+    self_reported_latency_ms: 215.4,
+    measured_latency_ms: 300.5,
+    congestion_penalty: 85.1,
+    trust_score: 0.94,
+    targeting_risk: 0.82,
+  },
+};
+
 export const useStarGridStore = create<StarGridState>((set, get) => ({
-  config: null,
+  config: MOCK_CONFIG,
   selectedOrigin: 'Aegis',
   selectedDest: 'Caelum',
   nlpQuery: '',
@@ -70,7 +139,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   inspectedLinkId: null,
   killedNodes: new Set<string>(),
   killedLinks: new Set<string>(),
-  liveLinkMetrics: {},
+  liveLinkMetrics: MOCK_METRICS,
 
   setConfig: (config) => set({ config }),
   setSelectedOrigin: (id) => set({ selectedOrigin: id, inspectedPlanetId: id }),
