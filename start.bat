@@ -1,6 +1,6 @@
 @echo off
 echo =====================================================================
-echo 🌌 Zeta-26 Interplanetary Tactical Routing Engine - Startup
+echo Zeta-26 Interplanetary Tactical Routing Engine - Startup
 echo =====================================================================
 echo.
 
@@ -13,7 +13,7 @@ start "Vite Frontend" cmd /k "cd frontend && if not exist node_modules (npm inst
 
 echo.
 echo =====================================================================
-echo ✅ Startup triggers completed!
+echo Startup triggers completed!
 echo.
 echo - Backend: http://localhost:8000 (Swagger docs at /docs)
 echo - Frontend: http://localhost:5173
