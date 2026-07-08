@@ -12,6 +12,7 @@ export const NlpConsole: React.FC = () => {
     config,
     setSelectedOrigin,
     setSelectedDest,
+    setPayloadText,
   } = useStarGridStore();
 
   const [errorFeedback, setErrorFeedback] = useState<string | null>(null);
@@ -43,13 +44,37 @@ export const NlpConsole: React.FC = () => {
         throw new Error(`Invalid destination location: "${detectedDest}"`);
       }
 
+      // Extract payload (e.g. text inside quotes, or everything before/after from/to)
+      let detectedPayload = "ZETA_BEACON";
+      const quotesMatch = nlpQuery.match(/["\'](.*?)["\']/);
+      if (quotesMatch) {
+        detectedPayload = quotesMatch[1];
+      } else {
+        // Fallback: extract the payload by removing "send", "from <planet>", "to <planet>", "immediately", etc.
+        let cleaned = nlpQuery
+          .replace(/send/i, '')
+          .replace(/route/i, '')
+          .replace(/transmit/i, '')
+          .replace(/immediately/i, '')
+          .replace(/as fast as possible/i, '')
+          .replace(new RegExp(`from\\s+${detectedOrigin}`, 'i'), '')
+          .replace(new RegExp(`to\\s+${detectedDest}`, 'i'), '')
+          .replace(/payload:/i, '')
+          .replace(/,/g, '')
+          .trim();
+        if (cleaned) {
+          detectedPayload = cleaned;
+        }
+      }
+
       if (detectedOrigin) setSelectedOrigin(detectedOrigin);
       if (detectedDest) setSelectedDest(detectedDest);
+      setPayloadText(detectedPayload);
 
-      addLog(`[NLP Dispatcher] Command verified. Route Origin=[${detectedOrigin || 'Unchanged'}], Destination=[${detectedDest || 'Unchanged'}]`, 'success');
+      addLog(`[NLP Dispatcher] Command verified. Route Origin=[${detectedOrigin || 'Unchanged'}], Destination=[${detectedDest || 'Unchanged'}], Payload=[${detectedPayload}]`, 'success');
       
       if (detectedOrigin && detectedDest) {
-        await runSimulation('NLP System Packet');
+        await runSimulation(detectedPayload);
       }
     } catch (err: any) {
       setErrorFeedback(err.message);

@@ -35,6 +35,27 @@ async def _fetch_state(client: httpx.AsyncClient) -> None:
     except httpx.RequestError as e:
         print(f"[api_client] Connection error: {e}")
 
+def _fetch_state_sync() -> None:
+    """Synchronous fallback to fetch /state if cache is empty."""
+    headers = {"X-Team-Key": config.API_KEY}
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(
+                f"{config.API_BASE_URL}/state",
+                headers=headers,
+            )
+            if response.status_code == 200:
+                data = response.json()
+                snapshot = {}
+                for raw_link in data.get("links", []):
+                    link = LiveLinkState(**raw_link)
+                    snapshot[link.link_id] = link
+                global _latest_state
+                _latest_state = snapshot
+    except Exception as e:
+        # Silently absorb connection errors during tests or local runs
+        pass
+
 async def start_polling() -> None:
     """
     Background polling loop. Call once at application startup.
@@ -58,24 +79,28 @@ async def start_polling() -> None:
 def get_live_state() -> Dict[str, LiveLinkState]:
     """
     Synchronous accessor for the latest cached link states.
-    Called by Member 4's agent loop during routing.
-    Returns: dict mapping link_id -> LiveLinkState
+    Falls back to synchronous fetch if cache is empty.
     """
+    if not _latest_state:
+        _fetch_state_sync()
     return dict(_latest_state)
 
 def get_link_state(link_id: str) -> Optional[LiveLinkState]:
     """
     Get state for a single link by ID.
-    Returns None if the link is not in the latest snapshot.
+    Falls back to synchronous fetch if cache is empty.
     """
+    if not _latest_state:
+        _fetch_state_sync()
     return _latest_state.get(link_id)
 
 def is_link_available(link_id: str) -> bool:
     """
     Returns True only if the link exists in the snapshot AND is not saturated
     AND has a non-null self_reported_latency_ms.
-    A link missing from the snapshot is treated as unavailable.
     """
+    if not _latest_state:
+        _fetch_state_sync()
     link = _latest_state.get(link_id)
     if link is None:
         return False
