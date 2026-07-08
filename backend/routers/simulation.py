@@ -28,6 +28,20 @@ _killed_edges: Set[Tuple[str, str]] = set()
 _last_packet: Optional[Packet] = None
 
 
+import threading
+import time
+
+_tick = 0
+
+def _run_tick_loop():
+    global _tick
+    while True:
+        time.sleep(1)
+        _tick += 1
+
+threading.Thread(target=_run_tick_loop, daemon=True).start()
+
+
 # ---------------------------------------------------------------------------
 # Request / response schemas
 # ---------------------------------------------------------------------------
@@ -51,6 +65,7 @@ class SimulationStateResponse(BaseModel):
     killed_nodes: List[str]
     killed_edges: List[Tuple[str, str]]
     last_packet: Optional[Packet] = None
+    tick: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -196,6 +211,7 @@ def get_state() -> SimulationStateResponse:
         killed_nodes=list(_killed_nodes),
         killed_edges=list(_killed_edges),
         last_packet=_last_packet,
+        tick=_tick,
     )
 
 

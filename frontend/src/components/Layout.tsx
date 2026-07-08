@@ -30,6 +30,7 @@ export const Layout: React.FC = () => {
     setManualSelectMode,
     setSelectedOrigin,
     setSelectedDest,
+    currentTick,
   } = useStarGridStore();
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -95,10 +96,14 @@ export const Layout: React.FC = () => {
 
       {/* 2. Top-Center Floating NLP Commander Header */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 w-[42%] z-10 flex flex-col gap-1.5 pointer-events-auto">
-        <div className="text-center">
+        <div className="text-center flex flex-col items-center justify-center">
           <span className="font-display font-black text-[10px] tracking-[0.25em] uppercase text-cyan-400 drop-shadow-[0_0_8px_rgba(0,242,254,0.4)]">
             ZETA-26 QUANTUM RELAY CONSOLE
           </span>
+          <div className="flex items-center gap-2 font-mono text-[10px] text-slate-500 tracking-widest uppercase mt-0.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span>SYS_TIME_TICK: {currentTick ?? "SCANNING..."}</span>
+          </div>
           <span className="text-[7.5px] text-slate-500 uppercase tracking-widest block mt-0.5">
             // SUB-ATMOSPHERIC SECURE ROUTING GATEWAY //
           </span>

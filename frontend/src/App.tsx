@@ -12,12 +12,21 @@ function App() {
     killedLinks,
     calculateActiveRoute,
     initializeUniverse,
+    updateLiveState,
   } = useStarGridStore();
 
-  // Initialize the universe config from the backend on mount
+  // Initialize universe on mount
   useEffect(() => {
     initializeUniverse();
   }, [initializeUniverse]);
+
+  // Start live state sync polling
+  useEffect(() => {
+    const interval = setInterval(() => {
+      updateLiveState();
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [updateLiveState]);
 
   // Recalculate route dynamically whenever origin, dest, or grid state changes.
   // Only runs when all required inputs are present and a universe is loaded.

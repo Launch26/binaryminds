@@ -95,6 +95,7 @@ export interface SimulationStateResponse {
   killed_nodes: string[];
   killed_edges: [string, string][];
   last_packet?: Packet;
+  tick?: number;
 }
 
 // ---------------------------------------------------------------------------

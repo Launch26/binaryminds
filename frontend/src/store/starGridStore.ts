@@ -43,6 +43,7 @@ interface StarGridState {
   transmissionLogs: string[];
   manualSelectMode: boolean; // when false, planet clicks only inspect; when true, clicks set origin/dest
   selectedEntity: string | null;
+  currentTick: number | null;
 
   // Actions
   setConfig: (config: UniverseConfig | null) => void;
@@ -94,6 +95,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   transmissionLogs: [],
   manualSelectMode: false,
   selectedEntity: null,
+  currentTick: null,
 
   setConfig: (config) => set({ config }),
 
@@ -338,7 +340,15 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   updateLiveState: async () => {
     // Real backend polling will populate link metrics when Phase 2 ML API is available.
     // No random/mock metric generation — metrics remain empty until backend provides them.
-    set({ liveLinkMetrics: {} });
+    try {
+      const state = await api.getSimulationState();
+      set({
+        liveLinkMetrics: {},
+        currentTick: state.tick !== undefined ? state.tick : null,
+      });
+    } catch (err) {
+      set({ liveLinkMetrics: {} });
+    }
   },
 
   runSimulation: async (payloadText) => {
