@@ -56,7 +56,12 @@ distance = math.sqrt(dx**2 + dy**2 + dz**2)
 ```
 
 - **Camera Setup**: `<OrbitControls enableRotate={true} enablePan={true} maxPolarAngle={Math.PI / 2} />` to lock the view from shifting below the grid horizon, keeping spatial interactions crisp.
-- **Visual Grid**: `<gridHelper args={[1000, 50, '#1e293b', '#0f172a']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.1]} />` coordinates grid lines behind the Z=0 plane.
+- **Camera Clipping Limits**: Because True Kilometer Scale distances span tens of millions of kilometers, the React Three Fiber perspective camera must be configured with a deep view boundary (e.g., `<perspectiveCamera far={200000000} />`) to prevent planet meshes from being clipped out of the visual buffer by default engine parameters.
+- **Visual Grid**: At a multi-million kilometer scale, a standard grid is microscopic and completely invisible. The grid must be scaled up to span the entire network bounds:
+  ```tsx
+  {/* Size: 150,000,000 km to encapsulate all planetary nodes, Divisions: 30 */}
+  <gridHelper args={[150000000, 30, '#1e293b', '#0f172a']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.1]} />
+  ```
 
 ---
 
@@ -181,6 +186,7 @@ Selected links display a split evaluation grid:
 
 - [ ] **Real-Time Data Sync**: Verify Zustand store updates telemetry metrics from the backend `/state` endpoint without causing page freezes.
 - [ ] **Coplanar 3D Geometry**: Confirm nodes are aligned to `Z = 0` while allowing camera orbit adjustments.
+  - [ ] Verify perspective camera clipping limits (e.g. `far={200000000}`) and background grid scale (e.g. 150,000,000 km size) prevent rendering glitches.
 - [ ] **Procedural Tower Placement**: Verify that towers are drawn on the perimeter of planet circles, starting at the top vertical axis and numbering clockwise.
 - [ ] **Scale-Aware Coordinate Resolution**: Confirm planet centers are scaled by `coordinate_scale_unit_km` before adding physical radii and placing towers.
 - [ ] **Threat Highlight Rendering**:
