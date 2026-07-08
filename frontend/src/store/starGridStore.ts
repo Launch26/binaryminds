@@ -177,31 +177,40 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   },
 
   resetUniverse: async () => {
+    // Per docs: Reset only clears the simulation state (killed nodes/links).
+    // It does NOT reload or change the universe config.
     try {
       await api.resetSimulation();
-      const res = await api.resetUniverse();
-      const newConfig: UniverseConfig = {
-        universe_metadata: res.metadata,
-        nodes: res.nodes,
-      };
       set({
-        config: newConfig,
         killedNodes: new Set(),
         killedLinks: new Set(),
         selectedOrigin: null,
         selectedDest: null,
-        inspectedPlanetId: res.nodes[0]?.id || null,
+        inspectedPlanetId: null,
         inspectedLinkId: null,
         activeRoute: null,
+        packetProgress: null,
+        isSimulating: false,
       });
       set({
         logs: [
           { text: "=== RELIC RING CORE PROTOCOL CONSOLE ===", type: "info" },
-          { text: "Zeta-26 Core configuration reloaded and reset.", type: "success" }
+          { text: "Simulation state cleared. Universe config unchanged.", type: "success" },
+          { text: !get().config ? "No universe loaded. Import a config to begin." : `Universe active: ${get().config!.nodes.length} nodes ready.`, type: "plain" },
         ]
       });
     } catch (err: any) {
-      get().addLog(`Error resetting universe: ${err.message}`, 'error');
+      // Even if backend reset fails, clear frontend state
+      set({
+        killedNodes: new Set(),
+        killedLinks: new Set(),
+        selectedOrigin: null,
+        selectedDest: null,
+        activeRoute: null,
+        packetProgress: null,
+        isSimulating: false,
+      });
+      get().addLog(`[RESET] Simulation state cleared locally. (${err.message})`, 'warning');
     }
   },
 
