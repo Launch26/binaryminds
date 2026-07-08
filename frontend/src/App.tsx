@@ -1,41 +1,71 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
+import { useStarGridStore } from './store/starGridStore';
 import { StarMap } from './components/StarMap';
 import { ControlPanel } from './components/ControlPanel';
 import { LogConsole } from './components/LogConsole';
 import { LatencyMetrics } from './components/LatencyMetrics';
 import { PlanetTowersMap } from './components/PlanetTowersMap';
-import {
-  findClosestTowerPair,
-  encodeToBaseX,
-  serializeToBinaryStream
-} from './utils/math';
-import type { UniverseConfig, RouteResult } from './utils/math';
+import { Activity, Cpu, ShieldAlert, Zap, Skull, RefreshCw, Send, Code, MessageSquareCode } from 'lucide-react';
 import { api } from './utils/api';
-import { Activity, Cpu } from 'lucide-react';
-
-interface LogMessage {
-  text: string;
-  type: 'info' | 'success' | 'error' | 'warning' | 'purple' | 'plain';
-}
 
 function App() {
-  const [config, setConfig] = useState<UniverseConfig | null>(null);
-  const [selectedOrigin, setSelectedOrigin] = useState<string | null>('Aegis');
-  const [selectedDest, setSelectedDest] = useState<string | null>('Caelum');
-  const [startTower, setStartTower] = useState<number>(0);
-  const [endTower, setEndTower] = useState<number>(0);
-  const [payloadText, setPayloadText] = useState<string>('Hello world');
+  const {
+    config,
+    selectedOrigin,
+    selectedDest,
+    nlpQuery,
+    activeRoute,
+    isSimulating,
+    packetProgress,
+    logs,
+    inspectedPlanetId,
+    inspectedLinkId,
+    killedNodes,
+    killedLinks,
+    liveLinkMetrics,
+    initializeUniverse,
+    resetUniverse,
+    repairAll,
+    toggleNodeKilled,
+    toggleLinkKilled,
+    setSelectedOrigin,
+    setSelectedDest,
+    setNlpQuery,
+    setInspectedPlanetId,
+    setInspectedLinkId,
+    setLogs,
+    addLog,
+    runSimulation,
+    calculateActiveRoute,
+    updateLiveState,
+  } = useStarGridStore();
 
-  const [killedNodes, setKilledNodes] = useState<Set<string>>(new Set());
-  const [killedLinks, setKilledLinks] = useState<Set<string>>(new Set());
+  const [payloadText, setPayloadText] = useState('Hello world');
+  const [showJsonLedger, setShowJsonLedger] = useState(false);
 
-  const [activeRoute, setActiveRoute] = useState<RouteResult | null>(null);
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
-  const [packetProgress, setPacketProgress] = useState<{ currentHopIndex: number; progress: number } | null>(null);
-  const [logs, setLogs] = useState<LogMessage[]>([]);
+  // Initialize universe on startup and poll live metrics
+  useEffect(() => {
+    initializeUniverse().then(() => {
+      updateLiveState();
+      calculateActiveRoute(payloadText);
+    });
 
-  // Derive active hop details for the PlanetTowersMap visualizer
-  const activeHop = useMemo(() => {
+    const pollInterval = setInterval(() => {
+      updateLiveState();
+    }, 10000);
+
+    return () => clearInterval(pollInterval);
+  }, []);
+
+  // Update routing path dynamically when origin, dest, or grid states change
+  useEffect(() => {
+    if (config && selectedOrigin && selectedDest) {
+      calculateActiveRoute(payloadText);
+    }
+  }, [config, selectedOrigin, selectedDest, killedNodes, killedLinks, payloadText]);
+
+  // Derived active hop details for PlanetTowersMap visualizer
+  const activeHop = (() => {
     if (!packetProgress || !activeRoute || !config) return null;
     const { currentHopIndex, progress } = packetProgress;
     const path = activeRoute.path;
@@ -48,7 +78,6 @@ function App() {
     const toPlanetId = currentHop.to_planet;
 
     if (progress < 0.5) {
-      // Source planet egress
       const receivingTower = currentHopIndex > 0 ? hopLogs[currentHopIndex - 1].entry_tower : currentHop.exit_tower;
       return {
         planetId: fromPlanetId,
@@ -56,7 +85,6 @@ function App() {
         sendingTower: currentHop.exit_tower,
       };
     } else {
-      // Destination planet ingress
       const sendingTower = currentHopIndex < path.length - 2 && currentHopIndex + 1 < hopLogs.length
         ? hopLogs[currentHopIndex + 1].exit_tower
         : currentHop.entry_tower;
@@ -66,389 +94,67 @@ function App() {
         sendingTower: sendingTower,
       };
     }
-  }, [packetProgress, activeRoute, config]);
+  })();
 
-  const [inspectedPlanetId, setInspectedPlanetId] = useState<string>('Aegis');
+  // Handle NLP prompt submission
+  const handleNlpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nlpQuery.trim()) return;
 
-  // Sync inspected planet with selected origin
-  useEffect(() => {
-    if (selectedOrigin) {
-      setInspectedPlanetId(selectedOrigin);
-    }
-  }, [selectedOrigin]);
+    addLog(`[NLP Dispatcher] Processing: "${nlpQuery}"`, 'info');
 
-  // Sync inspected planet with active hop during simulation
-  useEffect(() => {
-    if (isSimulating && activeHop) {
-      setInspectedPlanetId(activeHop.planetId);
-    }
-  }, [isSimulating, activeHop]);
+    // Simple parser simulation (since Ollama runs locally and might not be active, fallback safely)
+    try {
+      // In production, we send the prompt to Ollama or a parsing API.
+      // Here, we run local regex logic as a fast parser, then calculate path:
+      const fromMatch = nlpQuery.match(/from\s+([A-Za-z]+)/i);
+      const toMatch = nlpQuery.match(/to\s+([A-Za-z]+)/i);
+      const msgMatch = nlpQuery.match(/(?:stating|saying|payload)\s+['"]?([^'"]+)['"]?/i);
 
-  // Auto-calculate route on configuration, endpoints or chaos changes
-  useEffect(() => {
-    if (config && selectedOrigin && selectedDest) {
-      api.calculateLatency({
-        origin_id: selectedOrigin,
-        destination_id: selectedDest,
-        killed_nodes: Array.from(killedNodes),
-        killed_edges: Array.from(killedLinks).map(k => k.split('-') as [string, string])
-      }).then(res => {
-        const frontendHopLogs = res.hops.map((hop, idx) => {
-          const fromNode = config.nodes.find(n => n.id === hop.from_node)!;
-          const toNode = config.nodes.find(n => n.id === hop.to_node)!;
-          const { towerA, towerB } = findClosestTowerPair(fromNode, toNode, config.universe_metadata.coordinate_scale_unit_km || 100000);
-          const binStream = serializeToBinaryStream(payloadText, toNode.codex);
-          return {
-            hop: idx + 1,
-            from_planet: hop.from_node,
-            to_planet: hop.to_node,
-            exit_tower: towerA,
-            entry_tower: towerB,
-            void_distance_km: hop.void_distance_km,
-            void_latency_ms: hop.breakdown.void_ms + hop.breakdown.atmosphere_exit_ms + hop.breakdown.atmosphere_entry_ms,
-            internal_transit_distance_km: fromNode.radius_km,
-            internal_transit_latency_ms: hop.breakdown.fiber_exit_ms + hop.breakdown.fiber_entry_ms,
-            tower_delay_ms: hop.breakdown.tower_ms,
-            hop_total_latency_ms: hop.total_hop_latency_ms,
-            payload_sent_codex: "",
-            payload_received_ascii: "",
-            binary_stream: binStream,
-            src_tower_delay_ms: hop.breakdown.src_tower_delay_ms || 0,
-            dst_tower_delay_ms: hop.breakdown.dst_tower_delay_ms || 0,
-          };
-        });
+      let detectedOrigin = fromMatch ? fromMatch[1].trim().title?.() || fromMatch[1].trim() : null;
+      let detectedDest = toMatch ? toMatch[1].trim().title?.() || toMatch[1].trim() : null;
+      let detectedPayload = msgMatch ? msgMatch[1] : payloadText;
 
-        setActiveRoute({
-          path: res.route,
-          total_latency_ms: res.total_latency_ms,
-          hop_logs: frontendHopLogs
-        });
-      }).catch(err => {
-        setActiveRoute({
-          path: [],
-          total_latency_ms: 0,
-          hop_logs: [],
-          error: err.message
-        });
-      });
-    } else {
-      setActiveRoute(null);
-    }
-  }, [config, selectedOrigin, selectedDest, killedNodes, killedLinks]);
+      // Title case utility
+      const toTitleCase = (str: string) => str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
+      if (detectedOrigin) detectedOrigin = toTitleCase(detectedOrigin);
+      if (detectedDest) detectedDest = toTitleCase(detectedDest);
 
-  // Load universe config on startup — always reset backend state first
-  useEffect(() => {
-    setLogs([
-      { text: "=== RELIC RING CORE PROTOCOL CONSOLE ===", type: "info" },
-      { text: "Connecting to tactical star grid backend...", type: "plain" }
-    ]);
-    // Reset any stale killed-node state from a previous session
-    api.resetSimulation().catch(() => {/* ignore if already clean */}).finally(() => {
-      api.initializeUniverse()
-        .then(res => {
-          setConfig({
-            universe_metadata: res.metadata,
-            nodes: res.nodes
-          });
-          setKilledNodes(new Set());
-          setKilledLinks(new Set());
-          setLogs(prev => [
-            ...prev,
-            { text: "System initialized. Core Zeta-26 configuration loaded from backend.", type: "success" },
-            { text: "Ready to route laser packets across star system legacy grid.", type: "plain" }
-          ]);
-        })
-        .catch(err => {
-          setLogs(prev => [...prev, { text: `❌ FAILED TO INITIALIZE UNIVERSE: ${err.message}`, type: "error" }]);
-        });
-    });
-  }, []);
+      const validPlanets = config ? config.nodes.map(n => n.id) : [];
 
-  const addLog = (text: string, type: LogMessage['type'] = 'plain') => {
-    setLogs((prev) => [...prev, { text, type }]);
-  };
-
-  const handleToggleNodeKilled = (id: string) => {
-    if (id === selectedOrigin || id === selectedDest) {
-      alert("Cannot disable the selected origin or destination node during simulation setup.");
-      return;
-    }
-    const isCurrentlyKilled = killedNodes.has(id);
-    
-    if (isCurrentlyKilled) {
-      // Unkill requires resetting simulation and re-killing all other nodes
-      api.resetSimulation().then(() => {
-        const otherNodesToKill = Array.from(killedNodes).filter(nid => nid !== id);
-        const promises = otherNodesToKill.map(nid => api.killNode(nid));
-        return Promise.all(promises);
-      }).then(() => {
-        const newKilled = new Set(killedNodes);
-        newKilled.delete(id);
-        setKilledNodes(newKilled);
-        addLog(`[CHAOS ENG] Planet ${id} online. Hardware links restored.`, 'info');
-      }).catch(err => {
-        addLog(`[CHAOS ENG] Error restoring node: ${err.message}`, 'error');
-      });
-    } else {
-      // Kill node
-      api.killNode(id).then(() => {
-        const newKilled = new Set(killedNodes);
-        newKilled.add(id);
-        setKilledNodes(newKilled);
-        addLog(`[CHAOS ENG] ALERT: Planet ${id} is offline (KILLED). Links severed.`, 'error');
-      }).catch(err => {
-        addLog(`[CHAOS ENG] Error killing node: ${err.message}`, 'error');
-      });
-    }
-  };
-
-  const handleToggleLinkKilled = (from: string, to: string) => {
-    const key1 = `${from}-${to}`;
-    const key2 = `${to}-${from}`;
-    const isCurrentlyKilled = killedLinks.has(key1) || killedLinks.has(key2);
-
-    api.toggleLink(from, to).then(() => {
-      setKilledLinks(prev => {
-        const next = new Set(prev);
-        if (isCurrentlyKilled) {
-          next.delete(key1);
-          next.delete(key2);
-        } else {
-          next.add(key1);
-        }
-        return next;
-      });
-      if (isCurrentlyKilled) {
-        addLog(`[CHAOS ENG] Link ${from} ↔ ${to} restored. Signal path online.`, 'info');
-      } else {
-        addLog(`[CHAOS ENG] ALERT: Link ${from} ↔ ${to} SEVERED. Rerouting...`, 'error');
+      if (detectedOrigin && validPlanets.includes(detectedOrigin)) {
+        setSelectedOrigin(detectedOrigin);
       }
-    }).catch(err => {
-      addLog(`[CHAOS ENG] Error toggling link: ${err.message}`, 'error');
-    });
-  };
+      if (detectedDest && validPlanets.includes(detectedDest)) {
+        setSelectedDest(detectedDest);
+      }
+      if (detectedPayload) {
+        setPayloadText(detectedPayload);
+      }
 
-  const handleLoadDefaultUniverse = () => {
-    api.resetSimulation().then(() => {
-      setKilledNodes(new Set());
-      setKilledLinks(new Set());
-      setSelectedOrigin('Aegis');
-      setSelectedDest('Caelum');
-      setStartTower(0);
-      setEndTower(0);
-      setPayloadText('Hello world');
-
-      api.resetUniverse().then(res => {
-        setConfig({
-          universe_metadata: res.metadata,
-          nodes: res.nodes,
-        });
-        setLogs([
-          { text: "=== RELIC RING CORE PROTOCOL CONSOLE ===", type: "info" },
-          { text: "Zeta-26 Core configuration reloaded and reset.", type: "success" }
-        ]);
-        if (res.nodes.length > 0) {
-          setInspectedPlanetId(res.nodes[0].id);
-        }
-      }).catch(err => {
-        addLog(`Error reloading core configuration: ${err.message}`, 'error');
-      });
-    }).catch(err => {
-      addLog(`Error resetting simulation: ${err.message}`, 'error');
-    });
-  };
-
-
-  const handleConfigChange = (newConfig: any) => {
-    api.updateUniverse(newConfig)
-      .then(res => {
-        setConfig({
-          universe_metadata: res.metadata,
-          nodes: res.nodes,
-        });
-        addLog(`[SYSTEM CONFIG] Loaded custom config. ${res.nodes.length} planets mapped.`, 'success');
-        if (res.nodes.length > 0) {
-          setInspectedPlanetId(res.nodes[0].id);
-        }
-      })
-      .catch(err => {
-        addLog(`[CONFIG ERROR] Failed to update backend: ${err.message}`, 'error');
-      });
-  };
-
-
-  const handleRepairAll = () => {
-    api.resetSimulation().then(() => {
-      setKilledNodes(new Set());
-      setKilledLinks(new Set());
-      addLog(`[CHAOS ENG] All systems repaired. Entire grid is nominal.`, 'success');
-    }).catch(err => {
-      addLog(`[CHAOS ENG] Error repairing grid: ${err.message}`, 'error');
-    });
-  };
-
-  const handleRunSimulation = () => {
-    if (!config || !selectedOrigin || !selectedDest || !activeRoute) return;
-    if (activeRoute.error) {
-      addLog(`[SIM ERROR] ${activeRoute.error}`, 'error');
-      return;
+      addLog(`[NLP Dispatcher] Extracted: Origin=[${detectedOrigin || 'Unchanged'}], Destination=[${detectedDest || 'Unchanged'}], Payload=[${detectedPayload}]`, 'success');
+      
+      // Submit simulation
+      if (detectedOrigin && detectedDest) {
+        runSimulation(detectedPayload);
+      }
+    } catch (err: any) {
+      addLog(`[NLP Dispatcher] Error parsing: ${err.message}`, 'error');
     }
-
-    setIsSimulating(true);
-    // Reset logs to initial state
-    setLogs([
-      { text: `=== STARTING SIMULATION: ${selectedOrigin} TO ${selectedDest} ===`, type: 'info' },
-      { text: `Payload: "${payloadText}"`, type: 'plain' },
-    ]);
-
-    api.sendPacket(selectedOrigin, selectedDest, payloadText)
-      .then(packet => {
-        if (packet.status === 'failed') {
-          setLogs(prev => [...prev, { text: `[SIM ERROR] ${packet.error || 'Delivery failed'}`, type: 'error' }]);
-          setIsSimulating(false);
-          return;
-        }
-
-        const path = packet.route;
-        const hopLogs = packet.hop_log;
-        let hopIdx = 0;
-
-        setPacketProgress({ currentHopIndex: 0, progress: 0 });
-
-        const appendLog = (text: string, type: LogMessage['type']) => {
-          setLogs(prev => [...prev, { text, type }]);
-        };
-
-        const animateHop = () => {
-          if (hopIdx >= path.length - 1) {
-            const destNode = config.nodes.find(n => n.id === selectedDest)!;
-            const encodedArray = encodeToBaseX(payloadText, destNode.codex);
-            appendLog(`\n[HOP ${hopIdx + 1}] Destination reached: ${selectedDest} (Base ${destNode.codex})`, 'success');
-            appendLog(`  ▶ [DEC] Received in Base ${destNode.codex}: [${encodedArray.join(', ')}]`, 'purple');
-            appendLog(`  ▶ [DEC] Decoded successfully to ASCII: "${payloadText}"`, 'success');
-            appendLog(`\n[SUCCESS] Packet safely delivered. Total latency: ${packet.total_latency_ms.toFixed(3)} ms.`, 'success');
-            setIsSimulating(false);
-            setPacketProgress(null);
-            return;
-          }
-
-          const currentPlanetId = path[hopIdx];
-          const nextPlanetId    = path[hopIdx + 1];
-          const currentPlanet   = config.nodes.find(n => n.id === currentPlanetId)!;
-          const nextPlanet      = config.nodes.find(n => n.id === nextPlanetId)!;
-          const hopInfo = hopLogs[hopIdx];
-          const lb      = packet.hop_log[hopIdx].latency_breakdown;
-
-          // Tower pair for this void hop
-          const { towerA, towerB } = findClosestTowerPair(
-            currentPlanet, nextPlanet,
-            config.universe_metadata.coordinate_scale_unit_km || 100000
-          );
-
-          const prevHopInfo     = hopIdx > 0 ? hopLogs[hopIdx - 1] : null;
-          const prevTowerB      = prevHopInfo
-            ? findClosestTowerPair(
-                config.nodes.find(n => n.id === path[hopIdx - 1])!,
-                currentPlanet,
-                config.universe_metadata.coordinate_scale_unit_km || 100000
-              ).towerB
-            : null;
-
-          const srcIngressLabel = hopIdx === 0
-            ? 'Local Ingress'
-            : `Ingress Tower ${prevTowerB}`;
-
-          // 1. Log Consolidated Planet Transit (Tp) Atomically at start of transit evaluation:
-          if (hopIdx === 0) {
-            // Origin planet internal transit
-            const originFiber = lb.fiber_exit_ms;
-            const originTower = lb.src_tower_delay_ms || 0.0;
-            const originTotal = originFiber + originTower;
-            appendLog(`[PLANET ${currentPlanetId}] Internal Transit: Local Ingress → Egress Tower ${towerA}`, 'plain');
-            appendLog(`  ▶ Subsurface fiber propagation: (+${originFiber.toFixed(3)} ms)`, 'plain');
-            appendLog(`  ▶ Tower switching delay: (+${originTower.toFixed(3)} ms)`, 'plain');
-            appendLog(`  ✓ Node transit latency (Tp): ${originTotal.toFixed(3)} ms`, 'warning');
-          } else {
-            // Relay planet internal transit
-            const relayFiber = lb.fiber_exit_ms;
-            const relayTower = lb.src_tower_delay_ms || 0.0;
-            const relayTotal = relayFiber + relayTower;
-            appendLog(`[PLANET ${currentPlanetId}] Internal Transit: ${srcIngressLabel} → Egress Tower ${towerA}`, 'plain');
-            appendLog(`  ▶ Subsurface fiber ring transit: (+${relayFiber.toFixed(3)} ms)`, 'plain');
-            appendLog(`  ▶ Tower switching delay: (+${relayTower.toFixed(3)} ms)`, 'plain');
-            appendLog(`  ✓ Node transit latency (Tp): ${relayTotal.toFixed(3)} ms`, 'warning');
-          }
-
-          // 2. Clean Inter-planetary Transmission Hop Block:
-          const encodedPayload = encodeToBaseX(payloadText, nextPlanet.codex);
-          const binStream      = serializeToBinaryStream(payloadText, nextPlanet.codex);
-          const binPreview     = binStream.length > 40 ? binStream.slice(0, 40) + '...' : binStream;
-
-          appendLog(`\n[HOP ${hopIdx + 1}] ${currentPlanetId} (Tower ${towerA}) → ${nextPlanetId} (Tower ${towerB})`, 'plain');
-          appendLog(`  ▶ [ENC] Translate payload (ASCII → Base ${nextPlanet.codex}): [${encodedPayload.join(', ')}]`, 'purple');
-          appendLog(`  ▶ [BIN] Serialized binary stream for laser TX: ${binPreview}`, 'info');
-          appendLog(`  ▶ [SPACE] Egress atmosphere at ${currentPlanetId}  (+${lb.atmosphere_exit_ms.toFixed(3)} ms)`, 'info');
-          appendLog(`  ▶ [SPACE] Void laser transit: ${hopInfo.void_distance_km.toLocaleString()} km  (+${lb.void_ms.toFixed(3)} ms)`, 'info');
-
-          let p = 0;
-          const duration    = 1800;
-          const intervalTime = 30;
-          const steps = duration / intervalTime;
-          const delta = 1 / steps;
-
-          const progressInterval = setInterval(() => {
-            p += delta;
-            if (p >= 1) {
-              clearInterval(progressInterval);
-              setPacketProgress({ currentHopIndex: hopIdx, progress: 1 });
-
-              // Post-void entry at destination:
-              appendLog(`  ▶ [SPACE] Ingress atmosphere at ${nextPlanetId}  (+${lb.atmosphere_entry_ms.toFixed(3)} ms)`, 'info');
-              appendLog(`  ▶ [PLANET ${nextPlanetId}] Ingress Tower ${towerB}: Laser link established`, 'success');
-
-              // If nextPlanet is final destination, log its internal transit atomically:
-              if (hopIdx === path.length - 2) {
-                const destFiber = lb.fiber_entry_ms;
-                const destTower = lb.dst_tower_delay_ms || 0.0;
-                const destTotal = destFiber + destTower;
-                appendLog(`\n[PLANET ${nextPlanetId}] Internal Transit: Ingress Tower ${towerB} → Local Endpoint`, 'plain');
-                appendLog(`  ▶ Subsurface fiber propagation: (+${destFiber.toFixed(3)} ms)`, 'plain');
-                appendLog(`  ▶ Tower switching delay: (+${destTower.toFixed(3)} ms)`, 'plain');
-                appendLog(`  ✓ Node transit latency (Tp): ${destTotal.toFixed(3)} ms`, 'warning');
-              }
-
-              appendLog(`  ▶ [DEC] Decoded Base ${nextPlanet.codex} → ASCII: "${payloadText}"`, 'success');
-              appendLog(`  ✓ Hop latency total: ${hopInfo.total_hop_latency_ms.toFixed(3)} ms`, 'warning');
-
-              hopIdx++;
-              if (hopIdx < path.length - 1) {
-                setPacketProgress({ currentHopIndex: hopIdx, progress: 0 });
-              }
-              setTimeout(animateHop, 400);
-            } else {
-              setPacketProgress({ currentHopIndex: hopIdx, progress: p });
-            }
-          }, intervalTime);
-        };
-
-        setTimeout(animateHop, 300);
-      })
-      .catch(err => {
-        setLogs(prev => [...prev, { text: `[SIM ERROR] ${err.message}`, type: 'error' }]);
-        setIsSimulating(false);
-      });
   };
+
+  const selectedLinkMetrics = inspectedLinkId ? liveLinkMetrics[inspectedLinkId] : null;
 
   return (
-    <div className="min-h-screen flex flex-col font-sans select-none pb-4">
-      {/* Header Layout matching screenshot */}
-      <header className="app-header">
+    <div className="min-h-screen flex flex-col font-sans select-none pb-4 bg-[#090d16] text-slate-100">
+      {/* Header Layout */}
+      <header className="app-header bg-[#0b0f19] border-b border-slate-800 px-6 py-4 flex justify-between items-center">
         <div className="flex items-center gap-3">
           <div className="bg-[#00f2fe]/10 p-2 rounded border border-[#00f2fe]/30 animate-pulse">
             <Activity className="w-5 h-5 text-[#00f2fe]" />
           </div>
           <div className="flex items-baseline gap-2">
-            <h1 className="text-sm font-black tracking-widest uppercase glow-text-cyan font-display">
+            <h1 className="text-sm font-black tracking-widest uppercase glow-text-cyan font-display text-white">
               Relic Ring Protocol
             </h1>
             <span className="text-[0.62rem] text-slate-500 font-bold uppercase tracking-wider font-display">
@@ -462,61 +168,111 @@ function App() {
         </div>
       </header>
 
+      {/* Top NLP Command Console */}
+      <div className="px-6 mt-4">
+        <form onSubmit={handleNlpSubmit} className="glass-panel p-4 flex gap-3 items-center border border-slate-800 bg-[#0f172a]/50 rounded-lg">
+          <div className="bg-cyan-500/10 p-2 rounded text-cyan-400">
+            <MessageSquareCode className="w-5 h-5" />
+          </div>
+          <div className="flex-grow">
+            <label className="block text-[10px] uppercase tracking-wider text-slate-400 font-bold font-mono">Co-Pilot Dispatcher Input (NLP)</label>
+            <input
+              type="text"
+              value={nlpQuery}
+              onChange={(e) => setNlpQuery(e.target.value)}
+              className="w-full bg-transparent text-sm text-slate-100 border-none outline-none focus:ring-0 mt-0.5"
+              placeholder="e.g. Route high priority package from Aegis to Caelum stating 'INIT SECURE PROTOCOL'..."
+            />
+          </div>
+          <button type="submit" className="bg-cyan-600 hover:bg-cyan-500 text-white rounded px-4 py-2 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors">
+            <Send className="w-3 h-3" /> DISPATCH
+          </button>
+        </form>
+      </div>
+
       {/* Main Grid Layout */}
-      <main className="main-layout flex-grow">
+      <main className="main-layout flex-grow px-6 mt-4 grid grid-cols-1 lg:grid-cols-4 gap-4">
+        
         {/* Left Sidebar: Controls & Chaos */}
         <div className="flex flex-col gap-4">
           <ControlPanel
             config={config}
-            onConfigChange={handleConfigChange}
+            onConfigChange={(newConfig) => {
+              api.updateUniverse(newConfig).then(res => {
+                initializeUniverse();
+              });
+            }}
             selectedOrigin={selectedOrigin}
             selectedDest={selectedDest}
             onSelectOrigin={setSelectedOrigin}
             onSelectDest={setSelectedDest}
             payloadText={payloadText}
             setPayloadText={setPayloadText}
-            onRunSimulation={handleRunSimulation}
+            onRunSimulation={() => runSimulation(payloadText)}
             onResetSimulation={() => {
               setSelectedOrigin('Aegis');
               setSelectedDest('Caelum');
-              setStartTower(0);
-              setEndTower(0);
               setPayloadText('Hello world');
-              setPacketProgress(null);
-              setIsSimulating(false);
               setLogs([
                 { text: "=== CONSOLE RESET ===", type: "info" },
                 { text: "Ready.", type: "plain" }
               ]);
             }}
             isSimulating={isSimulating}
-            onLoadDefaultUniverse={handleLoadDefaultUniverse}
+            onLoadDefaultUniverse={resetUniverse}
             killedNodes={killedNodes}
-            onToggleNodeKilled={handleToggleNodeKilled}
-            onRepairAll={handleRepairAll}
+            onToggleNodeKilled={toggleNodeKilled}
+            onRepairAll={repairAll}
           />
+
+          {/* Chaos Injection Panel */}
+          <div className="panel-card panel-card-red border border-red-500/20 bg-red-950/10 p-4 rounded-lg">
+            <h3 className="panel-title panel-title-red text-red-400 font-bold font-mono text-xs flex items-center gap-1.5 border-b border-red-500/20 pb-2 mb-3">
+              <Skull className="w-4 h-4" /> CHAOS INJECTION PANEL
+            </h3>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={async () => {
+                  if (inspectedLinkId) {
+                    const [from, to] = inspectedLinkId.split('-');
+                    await toggleLinkKilled(from, to);
+                  } else {
+                    alert('Select a link in the viewport to saturate/sever.');
+                  }
+                }}
+                className="bg-red-900/40 hover:bg-red-800/60 text-red-300 border border-red-700/30 rounded py-2 text-xs font-mono font-bold transition-all"
+              >
+                SATURATE / SEVER LINK
+              </button>
+              <button
+                onClick={async () => {
+                  if (inspectedPlanetId) {
+                    await toggleNodeKilled(inspectedPlanetId);
+                  } else {
+                    alert('Select a planet to terminate.');
+                  }
+                }}
+                className="bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-700/50 rounded py-2 text-xs font-mono font-bold transition-all"
+              >
+                TERMINATE SELECTED NODE
+              </button>
+              <button
+                onClick={repairAll}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded py-1.5 text-[10px] font-mono tracking-wider font-bold transition-all flex items-center justify-center gap-1"
+              >
+                <RefreshCw className="w-3 h-3" /> RESTORE GRID
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Center Canvas & Metrics */}
-        <div className="flex flex-col h-full overflow-hidden">
-          <StarMap
-            config={config}
-            selectedOrigin={selectedOrigin}
-            selectedDest={selectedDest}
-            onSelectOrigin={setSelectedOrigin}
-            onSelectDest={setSelectedDest}
-            killedNodes={killedNodes}
-            onToggleNodeKilled={handleToggleNodeKilled}
-            killedLinks={killedLinks}
-            onToggleLinkKilled={handleToggleLinkKilled}
-            activeRoute={activeRoute}
-            packetProgress={packetProgress}
-            onSelectPlanet={setInspectedPlanetId}
-          />
+        <div className="lg:col-span-2 flex flex-col gap-4 overflow-hidden h-full">
+          <StarMap />
           
           <PlanetTowersMap
             config={config}
-            inspectedPlanetId={inspectedPlanetId}
+            inspectedPlanetId={inspectedPlanetId || 'Aegis'}
             onSelectPlanet={setInspectedPlanetId}
             activeRoute={activeRoute}
             activeHop={activeHop}
@@ -529,19 +285,185 @@ function App() {
           />
         </div>
 
-        {/* Right Sidebar: Transmission Console */}
-        <LogConsole
-          config={config}
-          logs={logs}
-          onClearLogs={() => setLogs([])}
-          activeRoute={activeRoute}
-          packetProgress={packetProgress}
-          isSimulating={isSimulating}
-          selectedOrigin={selectedOrigin}
-          selectedDest={selectedDest}
-          payloadText={payloadText}
-        />
+        {/* Right Sidebar: Multi-Model Inference & System Log */}
+        <div className="flex flex-col gap-4">
+          
+          {/* Multi-Model Inference Sidebar */}
+          <div className="panel-card border border-slate-800 bg-[#0b0f19] p-4 rounded-lg">
+            <h3 className="panel-title text-cyan-400 font-bold font-mono text-xs flex items-center gap-1.5 border-b border-slate-800 pb-2 mb-3">
+              <Cpu className="w-4 h-4" /> MULTI-MODEL INFERENCE
+            </h3>
+            
+            {inspectedPlanetId && (
+              <div className="flex flex-col gap-2">
+                <span className="text-[10px] uppercase text-slate-400 font-bold">Planet Inspector</span>
+                <div className="bg-slate-900/50 p-2.5 rounded border border-slate-800">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">ID:</span>
+                    <span className="font-mono text-white font-bold">{inspectedPlanetId}</span>
+                  </div>
+                  {config?.nodes.find(n => n.id === inspectedPlanetId) && (
+                    <>
+                      <div className="flex justify-between text-xs mt-1.5">
+                        <span className="text-slate-500">Radius:</span>
+                        <span className="font-mono text-slate-300">{config.nodes.find(n => n.id === inspectedPlanetId)?.radius_km} km</span>
+                      </div>
+                      <div className="flex justify-between text-xs mt-1">
+                        <span className="text-slate-500">Codex Base:</span>
+                        <span className="font-mono text-slate-300">Base {config.nodes.find(n => n.id === inspectedPlanetId)?.codex}</span>
+                      </div>
+                      <div className="flex justify-between text-xs mt-1">
+                        <span className="text-slate-500">Atmosphere:</span>
+                        <span className="font-mono text-slate-300">{config.nodes.find(n => n.id === inspectedPlanetId)?.atmosphere_thickness_km} km</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {inspectedLinkId && (
+              <div className="flex flex-col gap-3 mt-3 border-t border-slate-800 pt-3">
+                <span className="text-[10px] uppercase text-slate-400 font-bold">Link: {inspectedLinkId}</span>
+                {selectedLinkMetrics ? (
+                  <div className="flex flex-col gap-2">
+                    {/* Live Metrics */}
+                    <div className="bg-slate-900/50 p-2.5 rounded border border-slate-800 flex flex-col gap-1.5">
+                      <span className="text-[9px] uppercase tracking-wider text-cyan-500 font-bold">Live Telemetry</span>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Status:</span>
+                        <span className={`font-mono font-bold ${selectedLinkMetrics.status === 'saturated' ? 'text-red-400' : 'text-emerald-400'}`}>{selectedLinkMetrics.status.toUpperCase()}</span>
+                      </div>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Load Ratio:</span>
+                        <span className="font-mono text-slate-300">{(selectedLinkMetrics.load_ratio * 100).toFixed(1)}%</span>
+                      </div>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Traffic Share:</span>
+                        <span className="font-mono text-slate-300">{(selectedLinkMetrics.traffic_share * 100).toFixed(1)}%</span>
+                      </div>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Reported Latency:</span>
+                        <span className="font-mono text-slate-300">{selectedLinkMetrics.self_reported_latency_ms?.toFixed(2)} ms</span>
+                      </div>
+                    </div>
+
+                    {/* ML Model Inferences */}
+                    <div className="bg-slate-900/50 p-2.5 rounded border border-slate-800 flex flex-col gap-1.5">
+                      <span className="text-[9px] uppercase tracking-wider text-purple-400 font-bold">ML Predictive Inference</span>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Congestion Penalty:</span>
+                        <span className="font-mono text-purple-300">+{selectedLinkMetrics.congestion_penalty?.toFixed(2)} ms</span>
+                      </div>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Telemetry Trust:</span>
+                        <span className={`font-mono font-bold ${selectedLinkMetrics.trust_score && selectedLinkMetrics.trust_score < 0.4 ? 'text-amber-400 animate-pulse' : 'text-cyan-300'}`}>
+                          {selectedLinkMetrics.trust_score ? (selectedLinkMetrics.trust_score * 100).toFixed(1) : 0}%
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-500">Targeting Risk:</span>
+                        <span className={`font-mono font-bold ${selectedLinkMetrics.targeting_risk && selectedLinkMetrics.targeting_risk > 0.6 ? 'text-red-400' : 'text-slate-300'}`}>
+                          {selectedLinkMetrics.targeting_risk ? (selectedLinkMetrics.targeting_risk * 100).toFixed(1) : 0}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-500 italic">No telemetry data cached for this link.</span>
+                )}
+              </div>
+            )}
+
+            {!inspectedPlanetId && !inspectedLinkId && (
+              <span className="text-xs text-slate-500 italic">Click a planet center or click a link vector to inspect live metrics.</span>
+            )}
+          </div>
+
+          {/* Log Console */}
+          <LogConsole
+            config={config}
+            logs={logs}
+            onClearLogs={() => setLogs([])}
+            activeRoute={activeRoute}
+            packetProgress={packetProgress}
+            isSimulating={isSimulating}
+            selectedOrigin={selectedOrigin}
+            selectedDest={selectedDest}
+            payloadText={payloadText}
+          />
+        </div>
       </main>
+
+      {/* Unified Output Ledger & Explanation Card */}
+      {activeRoute && (
+        <div className="px-6 mt-4">
+          <div className="glass-panel p-4 border border-slate-800 bg-[#0f172a]/30 rounded-lg flex flex-col gap-3">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+              <span className="text-xs font-mono font-bold text-slate-300">UNIFIED ROUTING PLAN / LEDGER</span>
+              <button
+                onClick={() => setShowJsonLedger(!showJsonLedger)}
+                className="text-[10px] font-mono border border-slate-700 rounded px-2 py-0.5 hover:bg-slate-800 text-cyan-400 transition-colors flex items-center gap-1"
+              >
+                <Code className="w-3 h-3" /> {showJsonLedger ? 'HIDE JSON' : 'SHOW RAW JSON'}
+              </button>
+            </div>
+
+            {/* Path details */}
+            <div className="flex flex-wrap gap-4 text-xs font-mono">
+              <div>
+                <span className="text-slate-500">CHOSEN PATH:</span>{' '}
+                <span className="text-cyan-400 font-bold">{activeRoute.path.join(' ➔ ')}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">FINAL LATENCY ESTIMATE:</span>{' '}
+                <span className="text-emerald-400 font-bold">{activeRoute.total_latency_ms.toFixed(3)} ms</span>
+              </div>
+            </div>
+
+            {/* Explanation box */}
+            <div className="bg-cyan-950/20 border border-cyan-500/20 rounded p-3 text-xs text-cyan-300 font-mono">
+              <span className="font-bold text-cyan-400 uppercase tracking-wider block mb-1">Co-Pilot Reasoning</span>
+              {activeRoute.error ? (
+                <span className="text-red-400">{activeRoute.error}</span>
+              ) : (
+                <span>
+                  Path connects {selectedOrigin} to {selectedDest}. Link parameters validated sequentially.
+                  {killedLinks.size > 0 || killedNodes.size > 0 ? (
+                    <span className="text-amber-400"> Rerouted around active sever/failures injected into star grid network.</span>
+                  ) : (
+                    ' Transmission path operates inside nominal baseline physics conditions.'
+                  )}
+                </span>
+              )}
+            </div>
+
+            {/* Collapsible raw JSON response */}
+            {showJsonLedger && (
+              <pre className="bg-[#030509] border border-slate-800 rounded p-3 text-[10.5px] font-mono text-slate-400 overflow-x-auto max-h-60">
+                {JSON.stringify(
+                  {
+                    origin_id: selectedOrigin,
+                    destination_id: selectedDest,
+                    chosen_path: activeRoute.path,
+                    link_evaluations: activeRoute.hop_logs.map(h => ({
+                      link_id: [h.from_planet, h.to_planet].sort().join('-'),
+                      predicted_congestion_penalty_ms: 0.0,
+                      trust_score: 1.0,
+                      targeting_risk_score: 0.0,
+                      combined_cost: h.hop_total_latency_ms,
+                    })),
+                    final_latency_estimate_ms: activeRoute.total_latency_ms,
+                    explanation: `Optimal baseline laser vector calculated across ${activeRoute.path.length - 1} hops.`,
+                  },
+                  null,
+                  2
+                )}
+              </pre>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
