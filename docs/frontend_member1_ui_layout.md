@@ -30,11 +30,8 @@ Construct a full-width, screen-filling layout using **Tailwind CSS** that splits
 
 ### 2. Co-Pilot Dispatcher NLP Input
 - Create a terminal-themed input form inside the header.
-- Implement regex parsers to highlight extraction tokens:
-  - Origin node: `from [Planet]` (Highlight: Cyan)
-  - Destination node: `to [Planet]` (Highlight: Emerald)
-  - Message: `stating '[message]'` (Highlight: Yellow string literal)
-- Bind the submit event to trigger Zustand routing calculations.
+- The input captures the raw, unstructured user prompt string directly and pushes it to the backend endpoint (leveraging the local Ollama + Instructor NLP parsing capability).
+- Avoid brittle client-side regex parsing for token extraction. Instead, once the backend resolves the structured, validated `ParsedIntent` Pydantic model JSON response, the UI dynamically maps the returned variables (`origin_id`, `destination_id`) to cleanly highlight and select corresponding planet nodes in the viewport.
 
 ### 3. Unified Output Ledger & Explanation Card
 - Render the final JSON routing payload inside a collapsible, scrollable terminal ledger codeblock.
@@ -44,6 +41,6 @@ Construct a full-width, screen-filling layout using **Tailwind CSS** that splits
 
 ## Commit Checklist
 - [ ] Tailwind layout grid occupies full viewport without vertical scroll bars
-- [ ] NLP parser console extracts and highlights origin, destination, and payload fields
+- [ ] NLP input console captures raw strings and handles responsive token styling post-routing verification
 - [ ] Unified ledger collapses raw JSON data elegantly
 - [ ] Callout box handles dynamic Co-Pilot text explanations
