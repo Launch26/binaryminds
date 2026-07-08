@@ -65,18 +65,18 @@ export const InferenceSidebar: React.FC = () => {
     return reported < physicalMetrics.minLatencyMs;
   }, [selectedLinkMetrics, physicalMetrics]);
 
-  // Generate mock chart data over 5 timestamps
+  // Chart data only populated from real backend metrics — no random generation
   const chartData = useMemo(() => {
     if (!selectedLinkMetrics) return [];
-    return Array.from({ length: 6 }).map((_, idx) => {
-      const baseLoad = selectedLinkMetrics.load_ratio * 100;
-      const baseTrust = (selectedLinkMetrics.trust_score ?? 1.0) * 100;
-      return {
-        timestamp: `${idx * 10}s`,
-        load: Math.min(100, Math.max(0, baseLoad + (Math.random() - 0.5) * 10)),
-        trust: Math.min(100, Math.max(0, baseTrust + (Math.random() - 0.5) * 5)),
-      };
-    });
+    // Static representation of the real current metric values across a 5-point timeline
+    // Actual time-series data will come from Phase 2 ML telemetry API
+    const load = selectedLinkMetrics.load_ratio * 100;
+    const trust = (selectedLinkMetrics.trust_score ?? 1.0) * 100;
+    return Array.from({ length: 6 }).map((_, idx) => ({
+      timestamp: `T-${(5 - idx) * 10}s`,
+      load,
+      trust,
+    }));
   }, [selectedLinkMetrics]);
 
   const selectedPlanet = config?.nodes.find(n => n.id === inspectedPlanetId);
@@ -184,11 +184,13 @@ export const InferenceSidebar: React.FC = () => {
             </div>
           </div>
 
-          {/* Recharts Area Chart */}
-          <div className="border border-slate-800 rounded p-2.5 bg-slate-900/20">
-            <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold font-mono">Load vs. Trust Trends</span>
-            <TelemetryDriftChart data={chartData} />
-          </div>
+          {/* Recharts Area Chart — only shown when real metrics exist */}
+          {chartData.length > 0 && (
+            <div className="border border-slate-800 rounded p-2.5 bg-slate-900/20">
+              <span className="text-[9px] uppercase tracking-wider text-slate-400 font-bold font-mono">Load vs. Trust (Current Snapshot)</span>
+              <TelemetryDriftChart data={chartData} />
+            </div>
+          )}
         </div>
       )}
 

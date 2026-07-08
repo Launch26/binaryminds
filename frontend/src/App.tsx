@@ -10,31 +10,16 @@ function App() {
     payloadText,
     killedNodes,
     killedLinks,
-    initializeUniverse,
-    updateLiveState,
     calculateActiveRoute,
   } = useStarGridStore();
 
-  // Initialize universe on startup and poll live metrics
-  useEffect(() => {
-    initializeUniverse().then(() => {
-      updateLiveState();
-      calculateActiveRoute(payloadText);
-    });
-
-    const pollInterval = setInterval(() => {
-      updateLiveState();
-    }, 10000);
-
-    return () => clearInterval(pollInterval);
-  }, []);
-
-  // Update routing path dynamically when origin, dest, or grid states change
+  // Recalculate route dynamically whenever origin, dest, or grid state changes.
+  // Only runs when all required inputs are present and a universe is loaded.
   useEffect(() => {
     if (config && selectedOrigin && selectedDest) {
       calculateActiveRoute(payloadText);
     }
-  }, [config, selectedOrigin, selectedDest, killedNodes, killedLinks, payloadText]);
+  }, [config, selectedOrigin, selectedDest, killedNodes, killedLinks]);
 
   return <Layout />;
 }

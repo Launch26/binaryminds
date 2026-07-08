@@ -136,11 +136,6 @@ export const api = {
       body: JSON.stringify(config),
     }),
 
-  resetUniverse: () =>
-    request<UniverseInitResponse>('/api/universe/reset', {
-      method: 'POST',
-    }),
-
 
 
   findRoute: (req: RouteRequest) => 

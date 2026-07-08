@@ -29,6 +29,7 @@ function StarGridCanvas() {
     setInspectedPlanetId,
     setInspectedLinkId,
     isOrbiting,
+    manualSelectMode,
   } = useStarGridStore();
 
   const maxVoidHop = config?.universe_metadata?.max_void_hop_distance_km ?? 50000000;

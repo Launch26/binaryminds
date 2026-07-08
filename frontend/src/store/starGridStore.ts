@@ -41,6 +41,7 @@ interface StarGridState {
   liveLinkMetrics: Record<string, LiveLinkMetrics>;
   isOrbiting: boolean;
   transmissionLogs: string[];
+  manualSelectMode: boolean; // when false, planet clicks only inspect; when true, clicks set origin/dest
 
   // Actions
   setConfig: (config: UniverseConfig | null) => void;
@@ -52,6 +53,7 @@ interface StarGridState {
   setPayloadText: (text: string) => void;
   setInspectedPlanetId: (id: string | null) => void;
   setInspectedLinkId: (id: string | null) => void;
+  setManualSelectMode: (val: boolean) => void;
   addLog: (text: string, type?: LogMessage['type']) => void;
   setLogs: (logs: LogMessage[]) => void;
   setIsOrbiting: (val: boolean) => void;
@@ -87,6 +89,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   liveLinkMetrics: {},
   isOrbiting: true,
   transmissionLogs: [],
+  manualSelectMode: false,
 
   setConfig: (config) => set({ config }),
 
@@ -140,6 +143,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
   setPayloadText: (text) => set({ payloadText: text }),
   setInspectedPlanetId: (id) => set({ inspectedPlanetId: id, inspectedLinkId: null }),
   setInspectedLinkId: (id) => set({ inspectedLinkId: id, inspectedPlanetId: null }),
+  setManualSelectMode: (val) => set({ manualSelectMode: val }),
   addLog: (text, type = 'plain') => set((state) => ({ logs: [...state.logs, { text, type }] })),
   setLogs: (logs) => set({ logs }),
   setIsOrbiting: (val) => set({ isOrbiting: val }),
@@ -148,11 +152,9 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
     if (next.length > 20) next.shift(); // keep last 20 entries
     return { transmissionLogs: next };
   }),
-
   initializeUniverse: async () => {
     try {
       get().addLog('Connecting to tactical star grid backend...', 'plain');
-      await api.resetSimulation();
       const res = await api.initializeUniverse();
       
       const newConfig: UniverseConfig = {
@@ -172,7 +174,7 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
       get().addLog('System initialized. Core Zeta-26 configuration loaded.', 'success');
       get().addLog('Ready to route laser packets across star system legacy grid.', 'plain');
     } catch (err: any) {
-      get().addLog(`âŒ FAILED TO INITIALIZE UNIVERSE: ${err.message}`, 'error');
+      get().addLog('[INIT ERROR] FAILED TO INITIALIZE UNIVERSE: ' + err.message, 'error');
     }
   },
 
