@@ -27,6 +27,8 @@ export const Layout: React.FC = () => {
     setPendingConfig,
     activatePendingConfig,
     addLog,
+    manualSelectMode,
+    setManualSelectMode,
   } = useStarGridStore();
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -159,11 +161,41 @@ export const Layout: React.FC = () => {
                 placeholder="Enter ASCII signal payload..."
               />
             </div>
+
+            {/* Origin & Destination Display (Read-only status) */}
+            <div className="grid grid-cols-2 gap-2 border-t border-slate-800/80 pt-2">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[8px] uppercase tracking-wider text-slate-500 font-bold">Origin Node</span>
+                <div className="bg-slate-900/60 border border-slate-800 rounded px-2 py-1 text-xs font-mono font-bold text-cyan-400 min-h-[26px]">
+                  {selectedOrigin || 'None'}
+                </div>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[8px] uppercase tracking-wider text-slate-500 font-bold">Destination Node</span>
+                <div className="bg-slate-900/60 border border-slate-800 rounded px-2 py-1 text-xs font-mono font-bold text-emerald-400 min-h-[26px]">
+                  {selectedDest || 'None'}
+                </div>
+              </div>
+            </div>
+
+            {/* Checkbox: Select manually from the map */}
+            <div className="flex items-center gap-2 border-t border-slate-800/60 pt-2.5">
+              <input
+                id="manual-select-checkbox"
+                type="checkbox"
+                checked={manualSelectMode}
+                onChange={(e) => setManualSelectMode(e.target.checked)}
+                className="w-3.5 h-3.5 rounded border-slate-800 bg-slate-950 text-cyan-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+              />
+              <label htmlFor="manual-select-checkbox" className="text-[9px] uppercase tracking-wider text-slate-300 font-bold select-none cursor-pointer hover:text-white">
+                Select manually from map
+              </label>
+            </div>
           </div>
         </div>
 
         {/* Multi-Model Inference Inspector */}
-        <div className="flex-grow min-h-0 backdrop-blur-md bg-[#0b0f19]/80 border border-slate-800/80 hover:border-cyan-500/30 rounded-lg p-4 flex flex-col transition-all duration-300 shadow-[0_4px_30px_rgba(0,0,0,0.5)] overflow-y-auto">
+        <div className="h-[38vh] backdrop-blur-md bg-[#0b0f19]/80 border border-slate-800/80 hover:border-cyan-500/30 rounded-lg p-4 flex flex-col transition-all duration-300 shadow-[0_4px_30px_rgba(0,0,0,0.5)] overflow-y-auto flex-shrink-0">
           <InferenceSidebar />
         </div>
       </div>

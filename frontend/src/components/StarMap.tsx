@@ -217,13 +217,15 @@ function StarGridCanvas() {
             isInspected={isInspected}
             onSelect={() => {
               setInspectedPlanetId(planet.id);
-              if (selectedOrigin === planet.id) setSelectedOrigin(null);
-              else if (selectedDest === planet.id) setSelectedDest(null);
-              else if (!selectedOrigin) setSelectedOrigin(planet.id);
-              else if (!selectedDest) setSelectedDest(planet.id);
-              else {
-                setSelectedOrigin(planet.id);
-                setSelectedDest(null);
+              if (manualSelectMode) {
+                if (selectedOrigin === planet.id) setSelectedOrigin(null);
+                else if (selectedDest === planet.id) setSelectedDest(null);
+                else if (!selectedOrigin) setSelectedOrigin(planet.id);
+                else if (!selectedDest) setSelectedDest(planet.id);
+                else {
+                  setSelectedOrigin(planet.id);
+                  setSelectedDest(null);
+                }
               }
             }}
             onToggleKilled={() => {
