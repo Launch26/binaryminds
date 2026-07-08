@@ -130,3 +130,88 @@ python -m agent.routing.test_agent_standalone
   Where $c_1 = 1000.0, c_2 = 500.0, \epsilon = 10^{-5}$
 - **Alphabetical Link IDs**: All links must have alphabetically sorted node names (e.g. `Aegis-Dawn` instead of `Dawn-Aegis`) to correctly match ML training datasets and backend state cache keys.
 - **Dynamic Hot-Reloading**: Universe configuration metadata and physical distances are reloaded from `universe-config.json` dynamically per-query to support hot-swapping configurations at runtime.
+
+---
+
+# Systems Operational Verification Protocol
+
+## Interactive Debugging and Testing Guide with your AI Assistant
+
+This document contains instructions to test, analyze, and debug your unified Phase 2 React / Python application stack. It outlines how to execute local verification checks and how to use me (your integrated AI assistant) to resolve tracebacks or algorithmic drift during development.
+
+### 1. System Dependency Setup & Verification
+
+Before running integration tests, verify your environment is initialized correctly:
+
+```bash
+# Verify Local Ollama instance is active and has Llama3 pulled
+ollama list
+
+# If Llama3 is absent, pull the 8B parameter model
+ollama pull llama3
+
+# Confirm Python virtual environment contains necessary ML and async dependencies
+pip list | grep -E "pandas|numpy|httpx|pydantic|instructor|scikit-learn"
+```
+
+### 2. Integrated Execution Flow (Step-by-Step Test Sequence)
+
+To verify that your modules communicate without data corruption, execute testing in this sequential hierarchy:
+
+`[Level 1: Math & Memory] ──► [Level 2: NLP Parser] ──► [Level 3: ML Pipeline] ──► [Level 4: Live Poller]`
+
+#### Level 1: Geometric & Scaled Memory Verification
+
+Run the python integration script compiled in `test_system_integration.py` to confirm that coordinate scaling transformations ($Z=0$), clockwise perimeter angular placement equations, and atomic data storage caches do not contain mixed-unit overlap anomalies.
+
+```bash
+python -m agent.test_system_integration
+```
+
+#### Level 2: NLP Parser Boundary Check
+
+Run Member 1's custom test client to verify that Llama 3 parses conversational commands, normalizes case variations, strips out structural language prepositions, and raises expected ValueErrors for invalid destination mappings.
+
+```bash
+python -m parser.test_parser
+```
+
+#### Level 3: Offline Feature Validation
+
+Test that Member 2's feature vectors feed smoothly into Member 3's inference engines:
+
+```bash
+python -m agent.data.test_etl
+```
+
+### 3. How to Debug System Errors Using Me
+
+When developing Phase 2, you may encounter system integration issues. Here is how you can paste error logs, tracebacks, or visual behavior descriptions to me so I can help you solve them:
+
+#### Scenario A: Local Ollama / Instructor Schema Validation Errors
+
+If you get a Pydantic ValidationError when running the NLP input console, copy the raw terminal exception output and ask me:
+
+> "I ran my NLP Parser test file and Instructor raised a validation exception on output intent mapping. Here is the traceback: `[PASTE TRACEBACK]`. Why did the LLM output break the schema contract, and how can we harden our SYSTEM_PROMPT to fix it?"
+
+#### Scenario B: Dynamic Rerouting or Dijkstra Weight Deviations
+
+If you observe that your pathfinder is selecting sub-optimal pathways or routing through dead/saturated links, print your state payloads and ask me:
+
+> "My routing agent computed a path that ignores active congestion penalties or fails to detour around a spoofed link. Here is the active link state from Zustand starGridStore.ts: `[PASTE JSON]` and here is the computed path ledger: `[PASTE PATH]`. Help me debug why the routing cost function is miscalculating."
+
+#### Scenario C: Three.js Rendering Glitches & Clipping
+
+If your planets do not align with your grid, or if towers and connectors look misplaced, share your camera coordinates and ask me:
+
+> "My planetary meshes are rendering, but the procedural towers are not locked onto the planet's outer boundary, or the background coordinate grid is missing. Here are my ThreeJS canvas properties and scaling functions: `[PASTE JSX CODE]`. Explain why the visual units are misaligned and how to correct the camera's perspective field of view."
+
+### 4. Phase 2 Demonstration Checklist
+
+Use this checklist during your simulated rehearsals to ensure that your integrated system meets the Phase 2 grading criteria:
+
+- [ ] **State Resilience**: Manually kill a node or saturate a link in the Chaos Panel. The pathfinder must dynamically recalculate the path and redraw the thinned R3F vector laser filaments in under 20 milliseconds.
+- [ ] **ML Inference Accuracy**: Select an active link. The Multi-Model Sidebar must display raw telemetry metrics alongside live predictions showing Trust Score percentages and Jamming likelihoods.
+- [ ] **Co-Pilot Evaluation Auditing**: The Output Ledger Card must display a readable, natural language string explaining exactly why the algorithm selected a detour over the physical shortest path under adversarial threat conditions.
+- [ ] **Zero-Latency State Polling**: Verify that background polling operations do not block the thread or stutter the 3D orbit camera animations.
+
