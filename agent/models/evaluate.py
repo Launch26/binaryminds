@@ -12,9 +12,9 @@ base_phys = 15.420 # ms
 
 # Quick inference sanity check
 print("\nCongestion penalty predictions:")
-print("  load_ratio=0.03 →", congestion_model.predict(c_model, 0.03, 10.0), "ms (Should bypass and return 0.0)")
-print("  load_ratio=0.50 →", congestion_model.predict(c_model, 0.50, 100.0), "ms")
-print("  load_ratio=0.85 →", congestion_model.predict(c_model, 0.85, 170.0), "ms")
+print("  load_ratio=0.03 ->", congestion_model.predict(c_model, 0.03, 10.0), "ms (Should bypass and return 0.0)")
+print("  load_ratio=0.50 ->", congestion_model.predict(c_model, 0.50, 100.0), "ms")
+print("  load_ratio=0.85 ->", congestion_model.predict(c_model, 0.85, 170.0), "ms")
 
 print("\nTrust scorer predictions:")
 # Algorithmic Speed of Light Gate logic check
@@ -36,5 +36,6 @@ else:
 print(f"  Result: {trust_valid}")
 
 print("\nTargeting risk predictions:")
-print("  current_share=0.05, rolling_share=0.05 →", targeting_model.predict(r_model, 0.05, 0.05))
-print("  current_share=0.40, rolling_share=0.38 →", targeting_model.predict(r_model, 0.40, 0.38))
+print("  current_share=0.05, rolling_share=0.05 ->", targeting_model.predict(r_model, 0.05, 0.05))
+print("  current_share=0.40, rolling_share=0.38 ->", targeting_model.predict(r_model, 0.40, 0.38))
+

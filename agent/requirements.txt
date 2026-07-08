@@ -1,0 +1,12 @@
+httpx
+pydantic>=2.0
+instructor
+ollama
+pandas
+polars
+scikit-learn
+xgboost
+joblib
+networkx
+numpy
+python-dotenv

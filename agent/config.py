@@ -1,5 +1,9 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
+
+# Load environment variables from agent/.env
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 # Paths
 ROOT          = Path(__file__).resolve().parent.parent
