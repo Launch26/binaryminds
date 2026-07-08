@@ -12,7 +12,7 @@ ReDoc:       http://localhost:8000/redoc
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from services.parser import get_universe
@@ -62,6 +62,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ---------------------------------------------------------------------------
+# Force UTF-8 encoding charset for JSON responses
+# ---------------------------------------------------------------------------
+
+@app.middleware("http")
+async def add_utf8_charset(request: Request, call_next):
+    response = await call_next(request)
+    content_type = response.headers.get("content-type")
+    if content_type and "application/json" in content_type and "charset" not in content_type:
+        response.headers["content-type"] = f"{content_type}; charset=utf-8"
+    return response
 
 # ---------------------------------------------------------------------------
 # Routers

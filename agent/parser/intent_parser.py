@@ -25,28 +25,55 @@ def parse_intent_fallback(raw_text: str) -> ParsedIntent:
     except Exception:
         planets = ["Aegis", "Boreas", "Dawn", "Elysium", "Fenix", "Caelum"]
 
-    # Build regex matching any of the active planet names
-    planet_pattern = "|".join(re.escape(p) for p in planets)
+    # 1. Locate mentioned active planets in order of occurrence
+    mentioned_planets = []
+    for p in planets:
+        matches = list(re.finditer(r'\b' + re.escape(p) + r'\b', raw_text, re.IGNORECASE))
+        for m in matches:
+            mentioned_planets.append((p, m.start()))
     
-    from_match = re.search(r'\bfrom\s+(' + planet_pattern + r')\b', raw_text, re.IGNORECASE)
-    to_match = re.search(r'\bto\s+(' + planet_pattern + r')\b', raw_text, re.IGNORECASE)
-    
-    # Clean matches to title case to match planet list IDs
-    origin = ""
+    # Sort by order of appearance in the query
+    mentioned_planets.sort(key=lambda x: x[1])
+    mentioned_planet_ids = [item[0] for item in mentioned_planets]
+
+    # 2. Parse explicitly defined "from <Planet>"
+    detected_origin = None
+    from_match = re.search(r'\bfrom\s+([A-Za-z]+)\b', raw_text, re.IGNORECASE)
     if from_match:
-        matched_str = from_match.group(1).lower()
-        for p in planets:
-            if p.lower() == matched_str:
-                origin = p
-                break
-                
-    destination = ""
+        candidate = from_match.group(1).title()
+        if candidate in planets:
+            detected_origin = candidate
+
+    # 3. Parse explicitly defined "to <Planet>"
+    detected_destination = None
+    to_match = re.search(r'\bto\s+([A-Za-z]+)\b', raw_text, re.IGNORECASE)
     if to_match:
-        matched_str = to_match.group(1).lower()
-        for p in planets:
-            if p.lower() == matched_str:
-                destination = p
-                break
+        candidate = to_match.group(1).title()
+        if candidate in planets:
+            detected_destination = candidate
+
+    # 4. Handle "Needs / Wants" syntax (e.g. "Caelum needs payload from Fenix")
+    needs_match = re.search(r'\b([A-Za-z]+)\s+(?:needs|wants|requests|requires)\b', raw_text, re.IGNORECASE)
+    if needs_match:
+        candidate = needs_match.group(1).title()
+        if candidate in planets:
+            detected_destination = candidate
+
+    # 5. Fallback heuristics for mentioned planets
+    if not detected_origin and not detected_destination:
+        if len(mentioned_planet_ids) >= 2:
+            detected_origin = mentioned_planet_ids[0]
+            detected_destination = mentioned_planet_ids[1]
+        elif len(mentioned_planet_ids) == 1:
+            detected_origin = mentioned_planet_ids[0]
+    elif detected_origin and not detected_destination:
+        remaining = [p for p in mentioned_planet_ids if p != detected_origin]
+        if remaining:
+            detected_destination = remaining[0]
+    elif not detected_origin and detected_destination:
+        remaining = [p for p in mentioned_planet_ids if p != detected_destination]
+        if remaining:
+            detected_origin = remaining[0]
 
     # Extract payload (look for quoted text first, then stating/saying phrases)
     payload = ""
@@ -60,7 +87,11 @@ def parse_intent_fallback(raw_text: str) -> ParsedIntent:
         else:
             payload = "ZETA_BEACON"
 
-    return ParsedIntent(origin_id=origin, destination_id=destination, payload=payload)
+    return ParsedIntent(
+        origin_id=detected_origin or "",
+        destination_id=detected_destination or "",
+        payload=payload
+    )
 
 def _is_ollama_online(host: str = "localhost", port: int = 11434, timeout: float = 0.5) -> bool:
     """Perform a fast socket-based connection check to see if Ollama port is open."""

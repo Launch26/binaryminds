@@ -1,6 +1,6 @@
 import React, { useRef, useMemo, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Html, Circle } from '@react-three/drei';
+import { OrbitControls, Html, Circle, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { useStarGridStore } from '../store/starGridStore';
 import { PlanetMesh } from './PlanetMesh';
@@ -206,6 +206,8 @@ function StarGridCanvas() {
       })()}
 
       <OrbitControls
+        makeDefault
+        enableZoom={true}
         enableRotate={true}
         enablePan={true}
         maxPolarAngle={Math.PI / 2}
@@ -325,14 +327,15 @@ export function StarMap() {
         </div>
       </div>
 
-      <div className="bg-[#030509] rounded-lg border border-solid border-[#00f2fe]/10 overflow-hidden relative flex-grow h-[75vh]">
-        <Canvas
-          camera={{
-            position: [32500000, 12500000, 55000000],
-            far: 200000000,
-            near: 10000,
-          }}
-        >
+      <div className="bg-[#030509] rounded-lg border border-solid border-[#00f2fe]/10 overflow-hidden relative flex-grow w-full h-full min-h-0">
+        <Canvas>
+          <PerspectiveCamera
+            makeDefault
+            position={[32500000, 12500000, 55000000]}
+            far={200000000}
+            near={10000}
+            fov={60}
+          />
           <StarGridCanvas />
         </Canvas>
       </div>

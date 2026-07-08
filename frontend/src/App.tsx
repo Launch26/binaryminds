@@ -11,7 +11,13 @@ function App() {
     killedNodes,
     killedLinks,
     calculateActiveRoute,
+    initializeUniverse,
   } = useStarGridStore();
+
+  // Initialize the universe config from the backend on mount
+  useEffect(() => {
+    initializeUniverse();
+  }, [initializeUniverse]);
 
   // Recalculate route dynamically whenever origin, dest, or grid state changes.
   // Only runs when all required inputs are present and a universe is loaded.

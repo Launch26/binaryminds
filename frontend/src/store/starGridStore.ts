@@ -246,9 +246,9 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
         return { killedLinks: next };
       });
       if (isCurrentlyKilled) {
-        get().addLog(`[CHAOS ENG] Link ${from} â†” ${to} restored. Signal path online.`, 'info');
+        get().addLog(`[CHAOS ENG] Link ${from} ↔ ${to} restored. Signal path online.`, 'info');
       } else {
-        get().addLog(`[CHAOS ENG] ALERT: Link ${from} â†” ${to} SEVERED. Rerouting...`, 'error');
+        get().addLog(`[CHAOS ENG] ALERT: Link ${from} ↔ ${to} SEVERED. Rerouting...`, 'error');
       }
       await get().calculateActiveRoute(get().payloadText);
     } catch (err: any) {
@@ -357,8 +357,8 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           const destNode = config.nodes.find(n => n.id === selectedDest)!;
           const encodedArray = encodeToBaseX(payloadText, destNode.codex);
           get().addLog(`\n[HOP ${hopIdx + 1}] Destination reached: ${selectedDest} (Base ${destNode.codex})`, 'success');
-          get().addLog(`  â–¶ [DEC] Received in Base ${destNode.codex}: [${encodedArray.join(', ')}]`, 'purple');
-          get().addLog(`  â–¶ [DEC] Decoded successfully to ASCII: "${payloadText}"`, 'success');
+          get().addLog(`  ▶ [DEC] Received in Base ${destNode.codex}: [${encodedArray.join(', ')}]`, 'purple');
+          get().addLog(`  ▶ [DEC] Decoded successfully to ASCII: "${payloadText}"`, 'success');
           get().addLog(`\n[SUCCESS] Packet safely delivered. Total latency: ${packet.total_latency_ms.toFixed(3)} ms.`, 'success');
           set({ isSimulating: false, packetProgress: null });
           return;
@@ -389,29 +389,29 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           const originFiber = lb.fiber_exit_ms;
           const originTower = lb.src_tower_delay_ms || 0.0;
           const originTotal = originFiber + originTower;
-          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: Local Ingress â†’ Egress Tower ${towerA}`, 'plain');
-          get().addLog(`  â–¶ Subsurface fiber propagation: (+${originFiber.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  â–¶ Tower switching delay: (+${originTower.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  âœ“ Node transit latency (Tp): ${originTotal.toFixed(3)} ms`, 'warning');
+          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: Local Ingress → Egress Tower ${towerA}`, 'plain');
+          get().addLog(`  ▶ Subsurface fiber propagation: (+${originFiber.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  ▶ Tower switching delay: (+${originTower.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  ✓ Node transit latency (Tp): ${originTotal.toFixed(3)} ms`, 'warning');
         } else {
           const relayFiber = lb.fiber_exit_ms;
           const relayTower = lb.src_tower_delay_ms || 0.0;
           const relayTotal = relayFiber + relayTower;
-          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: ${srcIngressLabel} â†’ Egress Tower ${towerA}`, 'plain');
-          get().addLog(`  â–¶ Subsurface fiber ring transit: (+${relayFiber.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  â–¶ Tower switching delay: (+${relayTower.toFixed(3)} ms)`, 'plain');
-          get().addLog(`  âœ“ Node transit latency (Tp): ${relayTotal.toFixed(3)} ms`, 'warning');
+          get().addLog(`[PLANET ${currentPlanetId}] Internal Transit: ${srcIngressLabel} → Egress Tower ${towerA}`, 'plain');
+          get().addLog(`  ▶ Subsurface fiber ring transit: (+${relayFiber.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  ▶ Tower switching delay: (+${relayTower.toFixed(3)} ms)`, 'plain');
+          get().addLog(`  ✓ Node transit latency (Tp): ${relayTotal.toFixed(3)} ms`, 'warning');
         }
 
         const encodedPayload = encodeToBaseX(payloadText, nextPlanet.codex);
         const binStream      = serializeToBinaryStream(payloadText, nextPlanet.codex);
         const binPreview     = binStream.length > 40 ? binStream.slice(0, 40) + '...' : binStream;
 
-        get().addLog(`\n[HOP ${hopIdx + 1}] ${currentPlanetId} (Tower ${towerA}) â†’ ${nextPlanetId} (Tower ${towerB})`, 'plain');
-        get().addLog(`  â–¶ [ENC] Translate payload (ASCII â†’ Base ${nextPlanet.codex}): [${encodedPayload.join(', ')}]`, 'purple');
-        get().addLog(`  â–¶ [BIN] Serialized binary stream for laser TX: ${binPreview}`, 'info');
-        get().addLog(`  â–¶ [SPACE] Egress atmosphere at ${currentPlanetId}  (+${lb.atmosphere_exit_ms.toFixed(3)} ms)`, 'info');
-        get().addLog(`  â–¶ [SPACE] Void laser transit: ${hopInfo.void_distance_km.toLocaleString()} km  (+${lb.void_ms.toFixed(3)} ms)`, 'info');
+        get().addLog(`\n[HOP ${hopIdx + 1}] ${currentPlanetId} (Tower ${towerA}) → ${nextPlanetId} (Tower ${towerB})`, 'plain');
+        get().addLog(`  ▶ [ENC] Translate payload (ASCII → Base ${nextPlanet.codex}): [${encodedPayload.join(', ')}]`, 'purple');
+        get().addLog(`  ▶ [BIN] Serialized binary stream for laser TX: ${binPreview}`, 'info');
+        get().addLog(`  ▶ [SPACE] Egress atmosphere at ${currentPlanetId}  (+${lb.atmosphere_exit_ms.toFixed(3)} ms)`, 'info');
+        get().addLog(`  ▶ [SPACE] Void laser transit: ${hopInfo.void_distance_km.toLocaleString()} km  (+${lb.void_ms.toFixed(3)} ms)`, 'info');
 
         let p = 0;
         const duration    = 1000;
@@ -423,8 +423,8 @@ export const useStarGridStore = create<StarGridState>((set, get) => ({
           p += delta;
           if (p >= 1) {
             clearInterval(progressInterval);
-            get().addLog(`  â–¶ [SPACE] Ingress atmosphere at ${nextPlanetId} (+${lb.atmosphere_entry_ms.toFixed(3)} ms)`, 'info');
-            get().addLog(`  âœ“ Void hop latency (Tv): ${(lb.void_ms + lb.atmosphere_exit_ms + lb.atmosphere_entry_ms).toFixed(3)} ms`, 'warning');
+            get().addLog(`  ▶ [SPACE] Ingress atmosphere at ${nextPlanetId} (+${lb.atmosphere_entry_ms.toFixed(3)} ms)`, 'info');
+            get().addLog(`  ✓ Void hop latency (Tv): ${(lb.void_ms + lb.atmosphere_exit_ms + lb.atmosphere_entry_ms).toFixed(3)} ms`, 'warning');
             
             hopIdx++;
             animateHop();
