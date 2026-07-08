@@ -23,9 +23,9 @@ You own the interactive 3D map canvas. You translate raw coordinate data into a 
   $$D = \sqrt{(x_a - x_b)^2 + (y_a - y_b)^2 + 0^2}$$
 - Map abstract nodes to True Kilometer Scale coordinates ($x_{p,\text{km}} = x_p \cdot 100,000$).
 - Configure `<perspectiveCamera far={200000000} />` to avoid distant object clipping.
-- Set up a scaled grid helper to span system boundaries:
+- Set up a scaled grid helper to span system boundaries. Use a minute fractional depth offset of `position={[0, 0, -0.1]}` to prevent visual Z-fighting (texture flickering) while keeping the grid helper perfectly aligned underneath the active planetary nodes:
   ```tsx
-  <gridHelper args={[150000000, 30, '#1e293b', '#0f172a']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -100000]} />
+  <gridHelper args={[150000000, 30, '#1e293b', '#0f172a']} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.1]} />
   ```
 
 ### 2. Procedural Tower Rings
