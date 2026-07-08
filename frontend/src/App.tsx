@@ -191,8 +191,31 @@ function App() {
       {/* Main Grid Layout */}
       <main className="main-layout flex-grow px-6 mt-4 grid grid-cols-1 lg:grid-cols-4 gap-4">
         
-        {/* Left Sidebar: Controls & Chaos */}
-        <div className="flex flex-col gap-4">
+        {/* Left Section (75% Screen Width, Maximized Sizing) */}
+        <div className="lg:col-span-3 flex flex-col gap-4 overflow-hidden h-full">
+          <StarMap />
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <LatencyMetrics
+              activeRoute={activeRoute}
+              speedOfLight={config?.universe_metadata?.speed_of_light_kms ?? 299792.458}
+            />
+            <LogConsole
+              config={config}
+              logs={logs}
+              onClearLogs={() => setLogs([])}
+              activeRoute={activeRoute}
+              packetProgress={packetProgress}
+              isSimulating={isSimulating}
+              selectedOrigin={selectedOrigin}
+              selectedDest={selectedDest}
+              payloadText={payloadText}
+            />
+          </div>
+        </div>
+
+        {/* Right Section (25% Screen Width, Sticky Sidebar) */}
+        <div className="lg:col-span-1 flex flex-col gap-4">
           <ControlPanel
             config={config}
             onConfigChange={(newConfig) => {
@@ -223,60 +246,6 @@ function App() {
             onRepairAll={repairAll}
           />
 
-          {/* Chaos Injection Panel */}
-          <div className="panel-card panel-card-red border border-red-500/20 bg-red-950/10 p-4 rounded-lg">
-            <h3 className="panel-title panel-title-red text-red-400 font-bold font-mono text-xs flex items-center gap-1.5 border-b border-red-500/20 pb-2 mb-3">
-              <Skull className="w-4 h-4" /> CHAOS INJECTION PANEL
-            </h3>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={async () => {
-                  if (inspectedLinkId) {
-                    const [from, to] = inspectedLinkId.split('-');
-                    await toggleLinkKilled(from, to);
-                  } else {
-                    alert('Select a link in the viewport to saturate/sever.');
-                  }
-                }}
-                className="bg-red-900/40 hover:bg-red-800/60 text-red-300 border border-red-700/30 rounded py-2 text-xs font-mono font-bold transition-all"
-              >
-                SATURATE / SEVER LINK
-              </button>
-              <button
-                onClick={async () => {
-                  if (inspectedPlanetId) {
-                    await toggleNodeKilled(inspectedPlanetId);
-                  } else {
-                    alert('Select a planet to terminate.');
-                  }
-                }}
-                className="bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-700/50 rounded py-2 text-xs font-mono font-bold transition-all"
-              >
-                TERMINATE SELECTED NODE
-              </button>
-              <button
-                onClick={repairAll}
-                className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded py-1.5 text-[10px] font-mono tracking-wider font-bold transition-all flex items-center justify-center gap-1"
-              >
-                <RefreshCw className="w-3 h-3" /> RESTORE GRID
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Center Canvas & Metrics */}
-        <div className="lg:col-span-2 flex flex-col gap-4 overflow-hidden h-full">
-          <StarMap />
-          
-          <LatencyMetrics
-            activeRoute={activeRoute}
-            speedOfLight={config?.universe_metadata?.speed_of_light_kms ?? 299792.458}
-          />
-        </div>
-
-        {/* Right Sidebar: Multi-Model Inference & System Log */}
-        <div className="flex flex-col gap-4">
-          
           {/* Multi-Model Inference Sidebar */}
           <div className="panel-card border border-slate-800 bg-[#0b0f19] p-4 rounded-lg">
             <h3 className="panel-title text-cyan-400 font-bold font-mono text-xs flex items-center gap-1.5 border-b border-slate-800 pb-2 mb-3">
@@ -369,18 +338,45 @@ function App() {
             )}
           </div>
 
-          {/* Log Console */}
-          <LogConsole
-            config={config}
-            logs={logs}
-            onClearLogs={() => setLogs([])}
-            activeRoute={activeRoute}
-            packetProgress={packetProgress}
-            isSimulating={isSimulating}
-            selectedOrigin={selectedOrigin}
-            selectedDest={selectedDest}
-            payloadText={payloadText}
-          />
+          {/* Chaos Injection Panel */}
+          <div className="panel-card panel-card-red border border-red-500/20 bg-red-950/10 p-4 rounded-lg">
+            <h3 className="panel-title panel-title-red text-red-400 font-bold font-mono text-xs flex items-center gap-1.5 border-b border-red-500/20 pb-2 mb-3">
+              <Skull className="w-4 h-4" /> CHAOS INJECTION PANEL
+            </h3>
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={async () => {
+                  if (inspectedLinkId) {
+                    const [from, to] = inspectedLinkId.split('-');
+                    await toggleLinkKilled(from, to);
+                  } else {
+                    alert('Select a link in the viewport to saturate/sever.');
+                  }
+                }}
+                className="bg-red-900/40 hover:bg-red-800/60 text-red-300 border border-red-700/30 rounded py-2 text-xs font-mono font-bold transition-all"
+              >
+                SATURATE / SEVER LINK
+              </button>
+              <button
+                onClick={async () => {
+                  if (inspectedPlanetId) {
+                    await toggleNodeKilled(inspectedPlanetId);
+                  } else {
+                    alert('Select a planet to terminate.');
+                  }
+                }}
+                className="bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-700/50 rounded py-2 text-xs font-mono font-bold transition-all"
+              >
+                TERMINATE SELECTED NODE
+              </button>
+              <button
+                onClick={repairAll}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded py-1.5 text-[10px] font-mono tracking-wider font-bold transition-all flex items-center justify-center gap-1"
+              >
+                <RefreshCw className="w-3 h-3" /> RESTORE GRID
+              </button>
+            </div>
+          </div>
         </div>
       </main>
 
