@@ -7,6 +7,7 @@ import { LatencyMetrics } from './components/LatencyMetrics';
 import { PlanetTowersMap } from './components/PlanetTowersMap';
 import { Activity, Cpu, ShieldAlert, Zap, Skull, RefreshCw, Send, Code, MessageSquareCode } from 'lucide-react';
 import { api } from './utils/api';
+import { DialectMutationConsole } from './components/DialectMutationConsole';
 
 function App() {
   const {
@@ -381,36 +382,58 @@ function App() {
       </main>
 
       {/* Unified Output Ledger & Explanation Card */}
-      {activeRoute && (
+      {!activeRoute ? (
         <div className="px-6 mt-4">
-          <div className="glass-panel p-4 border border-slate-800 bg-[#0f172a]/30 rounded-lg flex flex-col gap-3">
+          <div className="glass-panel p-6 border border-slate-800 bg-[#0f172a]/30 rounded-lg flex flex-col items-center justify-center min-h-[100px] text-xs font-mono text-slate-500 tracking-wider">
+            WAITING FOR CO-PILOT DISPATCH TARGETS...
+          </div>
+        </div>
+      ) : (
+        <div className="px-6 mt-4">
+          <div className="glass-panel p-4 border border-slate-800 bg-[#0f172a]/30 rounded-lg flex flex-col gap-3 font-mono">
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <span className="text-xs font-mono font-bold text-slate-300">UNIFIED ROUTING PLAN / LEDGER</span>
+              <span className="text-xs font-bold text-slate-300">UNIFIED ROUTING PLAN / LEDGER</span>
               <button
                 onClick={() => setShowJsonLedger(!showJsonLedger)}
-                className="text-[10px] font-mono border border-slate-700 rounded px-2 py-0.5 hover:bg-slate-800 text-cyan-400 transition-colors flex items-center gap-1"
+                className="text-[10px] border border-slate-700 rounded px-2 py-0.5 hover:bg-slate-800 text-cyan-400 transition-colors flex items-center gap-1"
               >
                 <Code className="w-3 h-3" /> {showJsonLedger ? 'HIDE JSON' : 'SHOW RAW JSON'}
               </button>
             </div>
 
             {/* Path details */}
-            <div className="flex flex-wrap gap-4 text-xs font-mono">
+            <div className="flex flex-wrap gap-6 text-xs">
               <div>
                 <span className="text-slate-500">CHOSEN PATH:</span>{' '}
-                <span className="text-cyan-400 font-bold">{activeRoute.path.join(' ➔ ')}</span>
+                {activeRoute.error ? (
+                  <span className="text-red-400 font-bold">UNREACHABLE</span>
+                ) : (
+                  <span className="text-cyan-400 font-bold">{activeRoute.path.join(' ➔ ')}</span>
+                )}
               </div>
               <div>
                 <span className="text-slate-500">FINAL LATENCY ESTIMATE:</span>{' '}
-                <span className="text-emerald-400 font-bold">{activeRoute.total_latency_ms.toFixed(3)} ms</span>
+                {activeRoute.error ? (
+                  <span className="text-red-400 font-bold">N/A</span>
+                ) : (
+                  <span className="text-emerald-400 font-bold">{activeRoute.total_latency_ms.toFixed(3)} ms</span>
+                )}
               </div>
             </div>
 
-            {/* Explanation box */}
-            <div className="bg-cyan-950/20 border border-cyan-500/20 rounded p-3 text-xs text-cyan-300 font-mono">
-              <span className="font-bold text-cyan-400 uppercase tracking-wider block mb-1">Co-Pilot Reasoning</span>
+            {/* Explanation / Co-Pilot Reasoning Box */}
+            <div className={`rounded p-3 text-xs border ${
+              activeRoute.error
+                ? 'text-red-400 bg-red-950/10 border-red-500/20'
+                : 'text-cyan-300 bg-cyan-950/20 border-cyan-500/20'
+            }`}>
+              <span className={`font-bold uppercase tracking-wider block mb-1 ${
+                activeRoute.error ? 'text-red-400' : 'text-cyan-400'
+              }`}>
+                Co-Pilot Reasoning
+              </span>
               {activeRoute.error ? (
-                <span className="text-red-400">{activeRoute.error}</span>
+                <span>{activeRoute.error}</span>
               ) : (
                 <span>
                   Path connects {selectedOrigin} to {selectedDest}. Link parameters validated sequentially.
@@ -423,9 +446,24 @@ function App() {
               )}
             </div>
 
+            {/* Dialect Mutation Console */}
+            {!activeRoute.error && (
+              <DialectMutationConsole
+                payloadText={payloadText}
+                hops={activeRoute.hop_logs.map((h) => {
+                  const toPlanetNode = config?.nodes.find((n) => n.id === h.to_planet);
+                  return {
+                    hop: h.hop,
+                    to_planet: h.to_planet,
+                    codex: toPlanetNode?.codex ?? 10,
+                  };
+                })}
+              />
+            )}
+
             {/* Collapsible raw JSON response */}
             {showJsonLedger && (
-              <pre className="bg-[#030509] border border-slate-800 rounded p-3 text-[10.5px] font-mono text-slate-400 overflow-x-auto max-h-60">
+              <pre className="bg-[#030509] border border-slate-800 rounded p-3 text-[10.5px] text-slate-400 overflow-x-auto max-h-60">
                 {JSON.stringify(
                   {
                     origin_id: selectedOrigin,
@@ -439,7 +477,7 @@ function App() {
                       combined_cost: h.hop_total_latency_ms,
                     })),
                     final_latency_estimate_ms: activeRoute.total_latency_ms,
-                    explanation: `Optimal baseline laser vector calculated across ${activeRoute.path.length - 1} hops.`,
+                    explanation: activeRoute.error || `Optimal baseline laser vector calculated across ${activeRoute.path.length - 1} hops.`,
                   },
                   null,
                   2
