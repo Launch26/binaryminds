@@ -224,8 +224,8 @@ def evaluate_path(
                     else "unavailable"
                 )
                 explanation_parts.append(
-                    f"Link {link_id} is {status_desc} — skipping path "
-                    f"[{' → '.join(path)}]."
+                    f"Link {link_id} is {status_desc} - skipping path "
+                    f"[{' -> '.join(path)}]."
                 )
                 path_blocked = True
                 break
@@ -236,7 +236,7 @@ def evaluate_path(
             continue   # try next candidate
 
         # This path is viable — build explanation and return
-        path_str = " → ".join(path)
+        path_str = " -> ".join(path)
         if path_idx == 0:
             explanation_parts.append(
                 f"Baseline path [{path_str}] accepted. "
@@ -259,7 +259,7 @@ def evaluate_path(
             if ev.targeting_risk_score > 0.6:
                 explanation_parts.append(
                     f"Link {ev.link_id}: targeting risk {ev.targeting_risk_score:.2f} "
-                    f"(high jam probability — route diversification applied)."
+                    f"(high jam probability - route diversification applied)."
                 )
 
         return AgentOutput(
