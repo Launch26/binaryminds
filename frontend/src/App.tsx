@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useStarGridStore } from './store/starGridStore';
 import { StarMap } from './components/StarMap';
 import { ControlPanel } from './components/ControlPanel';
@@ -14,13 +14,35 @@ function App() {
     config,
     selectedOrigin,
     selectedDest,
+    nlpQuery,
+    activeRoute,
+    isSimulating,
+    packetProgress,
+    logs,
+    inspectedPlanetId,
+    inspectedLinkId,
     killedNodes,
     killedLinks,
-    payloadText,
+    liveLinkMetrics,
     initializeUniverse,
-    updateLiveState,
+    resetUniverse,
+    repairAll,
+    toggleNodeKilled,
+    toggleLinkKilled,
+    setSelectedOrigin,
+    setSelectedDest,
+    setNlpQuery,
+    setInspectedPlanetId,
+    setInspectedLinkId,
+    setLogs,
+    addLog,
+    runSimulation,
     calculateActiveRoute,
+    updateLiveState,
   } = useStarGridStore();
+
+  const [payloadText, setPayloadText] = useState('Hello world');
+  const [showJsonLedger, setShowJsonLedger] = useState(false);
 
   // Initialize universe on startup and poll live metrics
   useEffect(() => {
